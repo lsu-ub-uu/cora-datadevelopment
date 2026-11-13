@@ -1,9 +1,11 @@
+from unittest.mock import Mock
 import xml.etree.ElementTree as ET
+
+from cora_python_client import CoraClient
 from fedora_to_cora.transform.related_items.create_project import (
     create_related_item_type_project,
 )
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 
 
 def test_create_controlled_project_link(monkeypatch):
@@ -25,8 +27,7 @@ def test_create_controlled_project_link(monkeypatch):
         get_cora_id_by_old_id_mock,
     )
 
-    source_record = ET.fromstring(
-        f"""
+    source_record = ET.fromstring(f"""
         <publication>
              <projectRelations>
                 <projectRelation>
@@ -37,10 +38,9 @@ def test_create_controlled_project_link(monkeypatch):
                 </projectRelation>
             </projectRelations>
         </publication>
-        """
-    )
+        """)
 
-    project_item = create_related_item_type_project(source_record, MockContext())
+    project_item = create_related_item_type_project(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         project_item[0],
@@ -67,8 +67,7 @@ def test_create_controlled_project_link(monkeypatch):
 
 
 def test_create_uncontrolled_project():
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <projects>
                 <project>
@@ -79,9 +78,8 @@ def test_create_uncontrolled_project():
                 </project>
             </projects>
         </publication>
-        """
-    )
-    project = create_related_item_type_project(source_record, MockContext())
+        """)
+    project = create_related_item_type_project(source_record, Mock(CoraClient))
 
     assert len(project) == 2
     assert_equal_for_xml_and_xml_string(
@@ -107,8 +105,7 @@ def test_create_uncontrolled_project():
 
 
 def test_create_projects_from_funder_project_ids():
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
          <publication>
             <funderInfos>
                 <funderInfo>
@@ -119,10 +116,9 @@ def test_create_projects_from_funder_project_ids():
                 </funderInfo>
             </funderInfos>
         </publication>
-        """
-    )
+        """)
 
-    projects = create_related_item_type_project(source_record, MockContext())
+    projects = create_related_item_type_project(source_record, Mock(CoraClient))
 
     assert len(projects) == 2
     assert_equal_for_xml_and_xml_string(

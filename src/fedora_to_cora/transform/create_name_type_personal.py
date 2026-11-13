@@ -1,15 +1,16 @@
 import xml.etree.ElementTree as ET
+
+from cora_python_client import CoraClient
 from common.common_data import create_record_link
 from common.xml_utils import create_group, create_text
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
-from cora.context import Context
 from fedora_to_cora.transform.get_validation_type import (
     get_validation_type_from_fedora_record,
 )
 
 
 def create_name_type_personals(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> list[ET.Element]:
     """
     Create a list of person names from all roles, merging them and ensuring unique repeatId.
@@ -32,7 +33,7 @@ def create_name_type_personals(
                         person,
                         [role_term],
                         repeat_id,
-                        context,
+                        cora_client,
                         single_role_only=_is_author_only_type(source_record),
                     )
                 )
@@ -45,7 +46,7 @@ def create_name_type_personals(
             if marc_code.text
         ]
         name_type_personals.append(
-            create_name_type_personal(contributor, role_terms, repeat_id, context)
+            create_name_type_personal(contributor, role_terms, repeat_id, cora_client)
         )
         repeat_id += 1
 
@@ -53,7 +54,7 @@ def create_name_type_personals(
 
 
 def create_thesis_advisor(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> list[ET.Element | None]:
     supervisors = source_record.findall("./supervisors/person")
     return [
@@ -61,7 +62,7 @@ def create_thesis_advisor(
             supervisor,
             ["ths"],
             i,
-            context,
+            cora_client,
             single_role_only=True,
             otherType="thesisAdvisor",
         )
@@ -70,7 +71,7 @@ def create_thesis_advisor(
 
 
 def create_opponents(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> list[ET.Element | None]:
     opponents = source_record.findall("./opponents/person")
     return [
@@ -78,7 +79,7 @@ def create_opponents(
             opponent,
             ["opn"],
             i,
-            context,
+            cora_client,
             single_role_only=True,
             otherType="opponent",
         )
@@ -87,7 +88,7 @@ def create_opponents(
 
 
 def create_degree_supervisor(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> list[ET.Element | None]:
     examiners = source_record.findall("./examiners/person")
     return [
@@ -95,7 +96,7 @@ def create_degree_supervisor(
             examiner,
             ["dgs"],
             i,
-            context,
+            cora_client,
             single_role_only=True,
             otherType="degreeSupervisor",
         )
@@ -107,7 +108,7 @@ def create_name_type_personal(
     person: ET.Element,
     role_terms: list[str],
     repeatId: int,
-    context: Context,
+    cora_client: CoraClient,
     single_role_only: bool = False,
     otherType: str | None = None,
 ) -> ET.Element | None:
@@ -123,7 +124,7 @@ def create_name_type_personal(
         repeatId=str(repeatId),
         children=[
             (
-                _create_person_link(person, context)
+                _create_person_link(person, cora_client)
                 if _has_authority_pid(person)
                 else None
             ),
@@ -137,16 +138,18 @@ def create_name_type_personal(
             _create_name_identifier_orcid(
                 person.findtext("./identifiers/entry/personIdentifier/value")
             ),
-            _create_affiliations(person, context),
+            _create_affiliations(person, cora_client),
         ],
     )
 
 
-def _create_person_link(person: ET.Element, context: Context) -> ET.Element | None:
+def _create_person_link(
+    person: ET.Element, cora_client: CoraClient
+) -> ET.Element | None:
     authority_pid = person.findtext("./authorityPid")
     assert authority_pid is not None
     cora_id = get_cora_id_by_old_id(
-        authority_pid, record_type="diva-person", context=context
+        authority_pid, record_type="diva-person", cora_client=cora_client
     )
     return create_record_link("person", "diva-person", cora_id)
 
@@ -191,12 +194,14 @@ def _create_roles(
     ]
 
 
-def _create_affiliations(person: ET.Element, context: Context) -> list[ET.Element]:
+def _create_affiliations(
+    person: ET.Element, cora_client: CoraClient
+) -> list[ET.Element]:
     repeat_id = 0
     affiliations = []
 
     for organisation in person.findall("./organisations/organisation"):
-        affiliations.append(create_affiliation(organisation, repeat_id, context))
+        affiliations.append(create_affiliation(organisation, repeat_id, cora_client))
         repeat_id += 1
 
     research_group = person.findtext("./researchGroup")
@@ -209,19 +214,19 @@ def _create_affiliations(person: ET.Element, context: Context) -> list[ET.Elemen
 
 
 def create_affiliation(
-    organisation: ET.Element, repeat_id: int, context: Context
+    organisation: ET.Element, repeat_id: int, cora_client: CoraClient
 ) -> ET.Element | None:
     controlled = organisation.find("./controlled")
     if controlled is not None and controlled.text == "true":
         return create_affiliation_for_controlled_organisation(
-            organisation, repeat_id, context
+            organisation, repeat_id, cora_client
         )
     else:
         return create_affiliation_for_uncontrolled_organisation(organisation, repeat_id)
 
 
 def create_affiliation_for_controlled_organisation(
-    organisation: ET.Element, repeat_id: int, context: Context
+    organisation: ET.Element, repeat_id: int, cora_client: CoraClient
 ) -> ET.Element | None:
     """
     Create an affiliation element for a controlled organisation.
@@ -241,7 +246,7 @@ def create_affiliation_for_controlled_organisation(
                 get_cora_id_by_old_id(
                     organisation_id.text,
                     record_type="diva-organisation",
-                    context=context,
+                    cora_client=cora_client,
                 ),
             )
         ],

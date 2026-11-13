@@ -1,5 +1,6 @@
 import xml.etree.ElementTree as ET
-from cora.context import Context
+
+from cora_python_client import CoraClient
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
 from common.common_data import create_record_link
 from common.xml_utils import append_if_value, create_group, create_text
@@ -8,7 +9,7 @@ DIVA_ORGANISATION_RECORD_TYPE = "diva-organisation"
 
 
 def create_degree_granting_institution(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> list[ET.Element]:
     degree_granting_institutions = []
 
@@ -17,7 +18,9 @@ def create_degree_granting_institution(
     )
     if organisation_old_id is not None:
         degree_granting_institutions.append(
-            _create_controlled_degree_granting_institution(organisation_old_id, context)
+            _create_controlled_degree_granting_institution(
+                organisation_old_id, cora_client
+            )
         )
 
     external_granting_institution = source_record.findtext(
@@ -35,7 +38,7 @@ def create_degree_granting_institution(
 
 
 def _create_controlled_degree_granting_institution(
-    organisation_old_id: str, context: Context
+    organisation_old_id: str, cora_client: CoraClient
 ):
     return create_group(
         "name",
@@ -48,7 +51,7 @@ def _create_controlled_degree_granting_institution(
                 record_id=get_cora_id_by_old_id(
                     organisation_old_id,
                     record_type=DIVA_ORGANISATION_RECORD_TYPE,
-                    context=context,
+                    cora_client=cora_client,
                 ),
             ),
             _create_role(),

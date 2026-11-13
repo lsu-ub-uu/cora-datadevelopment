@@ -1,18 +1,18 @@
+from unittest.mock import Mock
 import xml.etree.ElementTree as ET
 
+from cora_python_client import CoraClient
 import pytest
 from fedora_to_cora.transform.related_items.create_journal import (
     create_related_item_type_journal,
 )
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 
 
 def test_create_related_item_type_journal_with_title():
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <uncontrolledJournal>
                 <journalNameUncontrolled>
@@ -21,8 +21,7 @@ def test_create_related_item_type_journal_with_title():
                 <openAccess>false</openAccess>
             </uncontrolledJournal>
         </publication>
-        """
-    )
+        """)
 
     journals = create_related_item_type_journal(source_record, mock_context)
 
@@ -39,10 +38,9 @@ def test_create_related_item_type_journal_with_title():
 
 
 def test_create_related_item_type_journal_with_identifiers():
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <uncontrolledJournal>
                 <printedIssn>1530-1591</printedIssn>
@@ -50,8 +48,7 @@ def test_create_related_item_type_journal_with_identifiers():
                 <openAccess>false</openAccess>
             </uncontrolledJournal>
         </publication>
-        """
-    )
+        """)
 
     journals = create_related_item_type_journal(source_record, mock_context)
 
@@ -71,10 +68,9 @@ def test_create_related_item_type_journal_with_identifiers():
 
 
 def test_create_related_item_type_journal_with_part():
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <uncontrolledJournal>
                 <journalNameUncontrolled>
@@ -87,8 +83,7 @@ def test_create_related_item_type_journal_with_part():
             <startPage>100</startPage>
             <endPage>110</endPage>
         </publication>
-        """
-    )
+        """)
 
     journals = create_related_item_type_journal(source_record, mock_context)
 
@@ -120,10 +115,9 @@ def test_create_related_item_type_journal_with_part():
 
 
 def test_create_related_item_type_journal_with_part_without_extent():
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <uncontrolledJournal>
                 <journalNameUncontrolled>
@@ -134,8 +128,7 @@ def test_create_related_item_type_journal_with_part_without_extent():
             <issueNumber>4</issueNumber>
             <articleId>123456</articleId>
         </publication>
-        """
-    )
+        """)
 
     journals = create_related_item_type_journal(source_record, mock_context)
 
@@ -166,7 +159,7 @@ def test_create_controlled_journal(monkeypatch):
     journal_old_id = "985"
     journal_cora_id = "diva-journal:21849327760208536"
 
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
     def mock_get_id(old_id, *args, **kwargs):
         if old_id == journal_old_id:
@@ -179,8 +172,7 @@ def test_create_controlled_journal(monkeypatch):
         mock_get_id,
     )
 
-    source_record = ET.fromstring(
-        f"""
+    source_record = ET.fromstring(f"""
         <publication>
             <journal>
                 <journalId>{journal_old_id}</journalId>
@@ -191,8 +183,7 @@ def test_create_controlled_journal(monkeypatch):
             <startPage>100</startPage>
             <endPage>110</endPage>
         </publication>
-        """
-    )
+        """)
 
     journals = create_related_item_type_journal(source_record, mock_context)
 
@@ -228,7 +219,7 @@ def test_create_controlled_journal_with_part(monkeypatch):
     journal_old_id = "985"
     journal_cora_id = "diva-journal:21849327760208536"
 
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
     def mock_get_id(old_id, *args, **kwargs):
         if old_id == journal_old_id:
@@ -241,15 +232,13 @@ def test_create_controlled_journal_with_part(monkeypatch):
         mock_get_id,
     )
 
-    source_record = ET.fromstring(
-        f"""
+    source_record = ET.fromstring(f"""
         <publication>
             <journal>
                 <journalId>{journal_old_id}</journalId>
             </journal>
         </publication>
-        """
-    )
+        """)
 
     journals = create_related_item_type_journal(source_record, mock_context)
 
@@ -267,10 +256,9 @@ def test_create_controlled_journal_with_part(monkeypatch):
 
 
 def test_empty_uncontrolled_journal():
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <uncontrolledJournal>
                 <controlled>false</controlled>
@@ -279,8 +267,7 @@ def test_empty_uncontrolled_journal():
                 <relationships />
             </uncontrolledJournal>
         </publication>
-        """
-    )
+        """)
 
     journals = create_related_item_type_journal(source_record, mock_context)
     assert len(journals) == 0
@@ -290,7 +277,7 @@ def test_create_uncontrolled_and_controlled_journal(monkeypatch):
     journal_old_id = "985"
     journal_cora_id = "diva-journal:21849327760208536"
 
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
     def mock_get_id(old_id, *args, **kwargs):
         if old_id == journal_old_id:
@@ -303,8 +290,7 @@ def test_create_uncontrolled_and_controlled_journal(monkeypatch):
         mock_get_id,
     )
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <journal>
                 <journalId>{journal_old_id}</journalId>
@@ -332,8 +318,7 @@ def test_create_uncontrolled_and_controlled_journal(monkeypatch):
                 </extent>
             </part>
         </publication>
-        """
-    )
+        """)
 
     journals = create_related_item_type_journal(source_record, mock_context)
 

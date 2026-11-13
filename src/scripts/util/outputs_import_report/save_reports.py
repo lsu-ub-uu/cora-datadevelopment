@@ -7,12 +7,11 @@ from scripts.util.outputs_import_report.markdown_report import save_markdown_rep
 
 
 def save_reports(
+    cora_url: str,
     results: list[OutputMigrationResult],
     xml_dir: str,
-    system: str,
     apply: bool,
     binaries: bool,
-    cora_url: str | None,
     output_dir: str = ".",
     relation_results: list[OutputRelationMigrationResult] | None = None,
     person_summary: PersonMigrationSummary | None = None,
@@ -21,7 +20,6 @@ def save_reports(
     save_html_report(
         results,
         xml_dir=xml_dir,
-        system=system,
         apply=apply,
         binaries=binaries,
         cora_url=cora_url,
@@ -32,7 +30,6 @@ def save_reports(
     save_markdown_report(
         results,
         xml_dir=xml_dir,
-        system=system,
         apply=apply,
         binaries=binaries,
         cora_url=cora_url,
@@ -43,9 +40,7 @@ def save_reports(
     print_console_report(
         results,
         xml_dir=xml_dir,
-        system=system,
         apply=apply,
         binaries=binaries,
         cora_url=cora_url,
-        relation_results=relation_results,
     )

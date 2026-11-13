@@ -25,10 +25,9 @@ from scripts.util.outputs_import_report.report_data import (
 def save_markdown_report(
     results: list[OutputMigrationResult],
     xml_dir: str,
-    system: str,
     apply: bool,
     binaries: bool,
-    cora_url: str | None,
+    cora_url: str,
     output_dir: str = ".",
     relation_results: list[OutputRelationMigrationResult] | None = None,
     person_summary: PersonMigrationSummary | None = None,
@@ -39,7 +38,7 @@ def save_markdown_report(
 
     os.makedirs(output_dir, exist_ok=True)
 
-    target_system = resolve_target_system(system, cora_url)
+    target_system = cora_url
     dry_run = format_yes_no(not apply)
     with_binaries = format_yes_no(binaries)
     export_date = extract_export_date(xml_dir)

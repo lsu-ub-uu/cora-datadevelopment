@@ -1,5 +1,6 @@
 import xml.etree.ElementTree as ET
-from cora.context import Context
+
+from cora_python_client import CoraClient
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
 from common.common_data import create_record_link
 from fedora_to_cora.transform.identifiers.create_identifier import create_identifier
@@ -7,7 +8,7 @@ from common.xml_utils import append_if_value, create_group, create_text
 
 
 def create_related_item_type_series(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> list[ET.Element]:
     """
     Create relatedItem elements of type series from the source record.
@@ -15,7 +16,7 @@ def create_related_item_type_series(
     Creates links to series for seriesInfo elements with seriesId and fills data from uncontrolledSeriesInfo.
     """
     controlled_items = _create_related_items_from_controlled_series(
-        source_record, context
+        source_record, cora_client
     )
     uncontrolled_items = _create_related_items_from_uncontrolled_series(source_record)
 
@@ -23,18 +24,18 @@ def create_related_item_type_series(
 
 
 def _create_related_items_from_controlled_series(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> list[ET.Element | None]:
     controlled_series_infos = source_record.findall("./seriesInfos/seriesInfo")
     return [
-        _create_controlled_series(series_info, f"controlled{i}", context)
+        _create_controlled_series(series_info, f"controlled{i}", cora_client)
         for i, series_info in enumerate(controlled_series_infos)
         if series_info.findtext("series/seriesId") is not None
     ]
 
 
 def _create_controlled_series(
-    series_info: ET.Element, repeat_id: str, context: Context
+    series_info: ET.Element, repeat_id: str, cora_client: CoraClient
 ) -> ET.Element | None:
     """
     Create a relatedItem element of type series with a controlled series link.
@@ -43,7 +44,7 @@ def _create_controlled_series(
     assert series_id is not None
 
     series_cora_id = get_cora_id_by_old_id(
-        series_id, record_type="diva-series", context=context
+        series_id, record_type="diva-series", cora_client=cora_client
     )
 
     return create_group(

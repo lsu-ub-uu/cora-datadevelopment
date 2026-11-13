@@ -1,5 +1,7 @@
 import xml.etree.ElementTree as ET
 
+from cora_python_client import CoraClient
+
 from common.xml_utils import append_if_value, create_group, create_text
 from fedora_to_cora.clean_rich_text import clean_rich_text
 from fedora_to_cora.transform.create_origin_info import create_publisher
@@ -10,11 +12,10 @@ from fedora_to_cora.transform.identifiers.create_isbn import create_identifier_t
 from fedora_to_cora.transform.related_items.create_series import (
     create_related_item_type_series,
 )
-from cora.context import Context
 
 
 def create_related_item_type_proceeding(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> ET.Element | None:
     return create_group(
         "relatedItem",
@@ -26,8 +27,8 @@ def create_related_item_type_proceeding(
             _create_part(source_record),
             create_identifier_type_isbn(source_record),
             create_identifier_doi(source_record),
-            create_related_item_type_series(source_record, context),
-            create_publisher(source_record, context),
+            create_related_item_type_series(source_record, cora_client),
+            create_publisher(source_record, cora_client),
         ],
     )
 

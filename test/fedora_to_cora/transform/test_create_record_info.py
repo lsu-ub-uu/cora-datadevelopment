@@ -1,8 +1,8 @@
 from xml.etree import ElementTree as ET
 from fedora_to_cora.transform.create_record_info import create_record_info
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
-from unittest.mock import patch
+from cora_python_client import CoraClient
+from unittest.mock import Mock, patch
 import pytest
 
 
@@ -11,7 +11,7 @@ import pytest
 )
 @patch("fedora_to_cora.transform.create_record_info.get_cora_id_by_old_id")
 def test_create_record_info(lookup, old_record_id):
-    context = MockContext()
+    mock_cora_client = Mock(CoraClient)
     lookup.return_value = old_record_id
     source_record = ET.fromstring("""
     <publication>
@@ -32,8 +32,10 @@ def test_create_record_info(lookup, old_record_id):
     </publication>
     """)
 
-    record_info = create_record_info(source_record, context)
-    lookup.assert_called_once_with("456", record_type="diva-oldRecord", context=context)
+    record_info = create_record_info(source_record, mock_cora_client)
+    lookup.assert_called_once_with(
+        "456", record_type="diva-oldRecord", cora_client=mock_cora_client
+    )
 
     assert_equal_for_xml_and_xml_string(
         record_info,

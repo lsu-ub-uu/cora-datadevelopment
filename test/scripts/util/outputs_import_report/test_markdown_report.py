@@ -73,7 +73,8 @@ def test_both_reports_start_with_separate_migration_summary_tables(
     ]
 
     save_reports(
-        [
+        cora_url="https://example.com",
+        results=[
             OutputMigrationResult("pid:1", "article", status="SUCCESS"),
             OutputMigrationResult(
                 "pid:skipped",
@@ -83,10 +84,8 @@ def test_both_reports_start_with_separate_migration_summary_tables(
             ),
         ],
         xml_dir="data/fedora_xml/umu/outputs",
-        system="pre",
         apply=True,
         binaries=False,
-        cora_url=None,
         output_dir=str(tmp_path),
         relation_results=relations,
         person_summary=summary,
@@ -174,10 +173,9 @@ def test_save_markdown_report_creates_expected_file(tmp_path):
     save_markdown_report(
         results,
         xml_dir="data/fedora_xml/umu/2026-09-21T14:37:18.299640",
-        system="pre",
         apply=False,
         binaries=False,
-        cora_url=None,
+        cora_url="https://example.com",
         output_dir=str(tmp_path),
     )
 
@@ -191,7 +189,7 @@ def test_save_markdown_report_creates_expected_file(tmp_path):
     assert "**Export date:** `2026-09-21T14:37:18.299640`" in report_text
     assert "data/fedora_xml" not in report_text
     assert "**Domain:** umu" in report_text
-    assert "**Target system:** `pre`" in report_text
+    assert "**Target system:** `https://example.com`" in report_text
     assert "**Dry run:** Yes" in report_text
     assert "**With binaries:** No" in report_text
     assert "✅ Successfully imported as data quality DiVA 2026" in report_text
@@ -223,10 +221,9 @@ def test_save_markdown_report_includes_relation_errors_section(tmp_path):
     save_markdown_report(
         results,
         xml_dir="data/fedora_xml/umu/outputs",
-        system="pre",
         apply=True,
         binaries=True,
-        cora_url=None,
+        cora_url="https://example.com",
         output_dir=str(tmp_path),
         relation_results=relation_results,
     )
@@ -275,12 +272,11 @@ def test_both_reports_include_person_migration(tmp_path, mode):
         summary.initialization_error = "Login <failed>"
 
     save_reports(
-        [],
+        cora_url="https://example.com",
+        results=[],
         xml_dir="data/fedora_xml/umu/outputs",
-        system="pre",
         apply=True,
         binaries=False,
-        cora_url=None,
         output_dir=str(tmp_path),
         person_summary=summary,
     )

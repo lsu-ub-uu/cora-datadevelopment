@@ -1,10 +1,11 @@
 import xml.etree.ElementTree as ET
+
+from cora_python_client import CoraClient
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 from fedora_to_cora.transform.related_items.create_proceeding import (
     create_related_item_type_proceeding,
 )
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 
 
 def test_title_only():
@@ -17,7 +18,7 @@ def test_title_only():
         </publication>
         """)
 
-    conference = create_related_item_type_proceeding(source_record, MockContext())
+    conference = create_related_item_type_proceeding(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         conference,
@@ -106,7 +107,7 @@ def test_complete_conference_maximal(monkeypatch):
         </publication>
         """)
 
-    conference = create_related_item_type_proceeding(source_record, MockContext())
+    conference = create_related_item_type_proceeding(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         conference,
@@ -161,7 +162,7 @@ def test_html_title():
         </publication>
         """)
 
-    conference = create_related_item_type_proceeding(source_record, MockContext())
+    conference = create_related_item_type_proceeding(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         conference,

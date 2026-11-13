@@ -1,13 +1,13 @@
-from unittest.mock import patch
+from unittest.mock import patch, Mock
+from cora_python_client import CoraClient
 import xml.etree.ElementTree as ET
 
 from common.test_helper import assert_equal_for_xml_and_xml_string
 from fedora_to_cora.transform.create_degree_granting_institution import (
     create_degree_granting_institution,
 )
-from cora.context import MockContext
 
-mock_context = MockContext("https://example.org/rest/record/", "test-token")
+mock_context = Mock(CoraClient)
 
 
 @patch(
@@ -15,14 +15,15 @@ mock_context = MockContext("https://example.org/rest/record/", "test-token")
 )
 def test_create_degree_granting_institution_controlled(mock_get_cora_id_by_old_id):
 
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, *, record_type, context: (
-        "cora-id-for-1956"
-        if record_type == "diva-organisation" and old_id == "1956"
-        else None
+    mock_get_cora_id_by_old_id.side_effect = (
+        lambda old_id, *, record_type, cora_client: (
+            "cora-id-for-1956"
+            if record_type == "diva-organisation" and old_id == "1956"
+            else None
+        )
     )
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <defence>
                 <date>2022-07-31T16:19:00.000+02:00</date>
@@ -50,8 +51,7 @@ def test_create_degree_granting_institution_controlled(mock_get_cora_id_by_old_i
                 </grantingInstitution>
             </defence>
         </publication>
-        """
-    )
+        """)
 
     degree_granting_institutions = create_degree_granting_institution(
         source_record, mock_context
@@ -76,8 +76,7 @@ def test_create_degree_granting_institution_controlled(mock_get_cora_id_by_old_i
 
 
 def test_create_degree_granting_institution_uncontrolled():
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <defence>
                 <date>2022-07-31T16:19:00.000+02:00</date>
@@ -94,8 +93,7 @@ def test_create_degree_granting_institution_uncontrolled():
                 </externalGrantingInstitution>
             </defence>
         </publication>
-        """
-    )
+        """)
 
     degree_granting_institutions = create_degree_granting_institution(
         source_record, mock_context
@@ -119,14 +117,15 @@ def test_create_degree_granting_institution_uncontrolled():
     "fedora_to_cora.transform.create_degree_granting_institution.get_cora_id_by_old_id"
 )
 def test_create_controlled_and_uncontrolled_institution(mock_get_cora_id_by_old_id):
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, *, record_type, context: (
-        "cora-id-for-1956"
-        if record_type == "diva-organisation" and old_id == "1956"
-        else None
+    mock_get_cora_id_by_old_id.side_effect = (
+        lambda old_id, *, record_type, cora_client: (
+            "cora-id-for-1956"
+            if record_type == "diva-organisation" and old_id == "1956"
+            else None
+        )
     )
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <defence>
                 <date>2022-07-31T16:19:00.000+02:00</date>
@@ -146,8 +145,7 @@ def test_create_controlled_and_uncontrolled_institution(mock_get_cora_id_by_old_
                 </externalGrantingInstitution>
             </defence>
         </publication>
-        """
-    )
+        """)
 
     degree_granting_institutions = create_degree_granting_institution(
         source_record, mock_context

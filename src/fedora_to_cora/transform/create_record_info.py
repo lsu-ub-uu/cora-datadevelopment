@@ -23,11 +23,13 @@ from fedora_to_cora.transform.get_validation_type import (
 from fedora_to_cora.transform.get_visibility import get_visibility
 from common.record_info_create import record_info_create
 from common.common_data import create_record_link
-from cora.context import Context
+from cora_python_client import CoraClient
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
 
 
-def create_record_info(source_record: ET.Element, context: Context) -> ET.Element:
+def create_record_info(
+    source_record: ET.Element, cora_client: CoraClient
+) -> ET.Element:
     validation_type = get_validation_type_from_fedora_record(source_record)
     assert (
         validation_type is not None
@@ -49,7 +51,9 @@ def create_record_info(source_record: ET.Element, context: Context) -> ET.Elemen
     old_record_link = create_record_link(
         "oldRecord",
         "diva-oldRecord",
-        get_cora_id_by_old_id(old_id, record_type="diva-oldRecord", context=context),
+        get_cora_id_by_old_id(
+            old_id, record_type="diva-oldRecord", cora_client=cora_client
+        ),
     )
     assert old_record_link is not None
     record_info.append(old_record_link)

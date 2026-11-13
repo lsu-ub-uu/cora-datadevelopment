@@ -1,20 +1,21 @@
 import xml.etree.ElementTree as ET
+
+from cora_python_client import CoraClient
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
 from common.common_data import create_record_link
 from common.xml_utils import append_if_value, create_group, create_text
 from fedora_to_cora.transform.identifiers.create_identifier import create_identifier
-from cora.context import Context
 
 DIVA_JOURNAL_RECORD_TYPE = "diva-journal"
 
 
 def create_related_item_type_journal(
-    source_record: ET.Element, context: Context
+    source_record: ET.Element, cora_client: CoraClient
 ) -> list[ET.Element]:
 
     journals = []
 
-    controlled_journal = _create_controlled_journal(source_record, context)
+    controlled_journal = _create_controlled_journal(source_record, cora_client)
     uncontrolled_journal = _create_uncontrolled_journal(source_record)
 
     if controlled_journal is not None:
@@ -56,7 +57,7 @@ def _create_uncontrolled_journal(source_record: ET.Element) -> ET.Element | None
     )
 
 
-def _create_controlled_journal(source_record: ET.Element, context: Context):
+def _create_controlled_journal(source_record: ET.Element, cora_client: CoraClient):
     journal_old_id = source_record.findtext("./journal/journalId")
     if journal_old_id is None or journal_old_id.strip() == "":
         return None
@@ -72,7 +73,7 @@ def _create_controlled_journal(source_record: ET.Element, context: Context):
                 record_id=get_cora_id_by_old_id(
                     journal_old_id,
                     record_type=DIVA_JOURNAL_RECORD_TYPE,
-                    context=context,
+                    cora_client=cora_client,
                 ),
             )
         ],

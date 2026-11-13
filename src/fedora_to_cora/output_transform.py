@@ -1,5 +1,6 @@
 import xml.etree.ElementTree as ET
-from cora.context import Context
+
+from cora_python_client import CoraClient
 from common.xml_utils import append_if_value, create_group, create_text
 
 from fedora_to_cora.transform.create_name_type_corporate import (
@@ -118,11 +119,13 @@ from fedora_to_cora.utils import (
 )
 
 
-def transform_to_cora_output(source_record: ET.Element, context: Context) -> ET.Element:
+def transform_to_cora_output(
+    source_record: ET.Element, cora_client: CoraClient
+) -> ET.Element:
     output = create_group(
         "output",
         children=[
-            create_record_info(source_record, context),
+            create_record_info(source_record, cora_client),
             create_text("dataQuality", "2026"),
             create_genre_type_output_type(source_record),
             create_genre_type_subcategory(source_record),
@@ -131,8 +134,8 @@ def transform_to_cora_output(source_record: ET.Element, context: Context) -> ET.
             create_artistic_work(source_record),
             create_genre_type_content_type(source_record),
             create_title_info(source_record),
-            create_name_type_personals(source_record, context),
-            create_name_type_corporate(source_record, context),
+            create_name_type_personals(source_record, cora_client),
+            create_name_type_corporate(source_record, cora_client),
             create_note(
                 source_record, type="creatorCount", source_selector="./noOfContributors"
             ),
@@ -148,10 +151,10 @@ def transform_to_cora_output(source_record: ET.Element, context: Context) -> ET.
             create_date_other_type_patent(source_record),
             create_patent_holder(source_record),
             create_patent_country(source_record),
-            create_origin_info(source_record, context),
+            create_origin_info(source_record, cora_client),
             create_classification_authority_ssif(source_record),
             create_subject_authority_sdg(source_record),
-            create_subject_authority_diva(source_record, context),
+            create_subject_authority_diva(source_record, cora_client),
             create_title_info_type_alternative(source_record),
             (
                 create_identifier_type_isbn(source_record)
@@ -181,33 +184,33 @@ def transform_to_cora_output(source_record: ET.Element, context: Context) -> ET.
             create_location_display_label_order_link(source_record),
             create_note(source_record, type="external", source_selector="./note"),
             create_academic_semester(source_record),
-            create_student_degrees(source_record, context),
+            create_student_degrees(source_record, cora_client),
             create_external_collaborations(source_record),
-            create_degree_granting_institution(source_record, context),
-            create_thesis_advisor(source_record, context),
-            create_degree_supervisor(source_record, context),
-            create_opponents(source_record, context),
+            create_degree_granting_institution(source_record, cora_client),
+            create_thesis_advisor(source_record, cora_client),
+            create_degree_supervisor(source_record, cora_client),
+            create_opponents(source_record, cora_client),
             create_defence_or_presentation(source_record),
-            create_related_item_type_journal(source_record, context),
+            create_related_item_type_journal(source_record, cora_client),
             (
-                create_book(source_record, context)
+                create_book(source_record, cora_client)
                 if is_part_of_book(source_record)
                 else None
             ),
             (
-                create_related_item_type_proceeding(source_record, context)
+                create_related_item_type_proceeding(source_record, cora_client)
                 if is_part_of_conference(source_record)
                 else None
             ),
             create_related_item_type_conference(source_record),
             create_publication_channel(source_record),
             (
-                create_related_item_type_series(source_record, context)
+                create_related_item_type_series(source_record, cora_client)
                 if is_not_part_of_book_or_conference(source_record)
                 else None
             ),
-            create_related_item_type_project(source_record, context),
-            create_name_type_corporate_othertype_funder(source_record, context),
+            create_related_item_type_project(source_record, cora_client),
+            create_name_type_corporate_othertype_funder(source_record, cora_client),
             create_admin_info(source_record),
         ],
     )

@@ -1,11 +1,13 @@
+from unittest.mock import Mock
 import xml.etree.ElementTree as ET
+
+from cora_python_client import CoraClient
 from fedora_to_cora.transform.create_subject_authority_diva import (
     create_subject_authority_diva,
 )
 from common.test_helper import (
     assert_equal_for_xml_and_xml_string,
 )
-from cora.context import MockContext
 
 
 def test_create_subject_authority_diva(monkeypatch):
@@ -15,7 +17,7 @@ def test_create_subject_authority_diva(monkeypatch):
     subject_2_old_id = "1234"
     subject_2_cora_id = "diva-subject:30224"
 
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
     def mock_get_id(old_id, *args, **kwargs):
         if old_id == subject_1_old_id:

@@ -1,5 +1,6 @@
 from xml.etree import ElementTree as ET
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from cora_python_client import CoraClient
 from fedora_to_cora.transform.create_name_type_personal import (
     create_degree_supervisor,
     create_name_type_personals,
@@ -7,9 +8,8 @@ from fedora_to_cora.transform.create_name_type_personal import (
     create_thesis_advisor,
 )
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 
-mock_context = MockContext("https://example.org/rest/record/", "test-token")
+mock_cora_client = Mock(CoraClient)
 
 
 def test_creates_name_type_personal():
@@ -29,7 +29,7 @@ def test_creates_name_type_personal():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],
@@ -68,7 +68,7 @@ def test_creates_name_type_personal_with_linked_person(_mock_get_cora_id_by_old_
             """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],
@@ -119,7 +119,7 @@ def test_ignores_empty_authority_pid_tag(_mock_get_cora_id_by_old_id):
             """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert _mock_get_cora_id_by_old_id.call_count == 0
     assert_equal_for_xml_and_xml_string(
@@ -152,7 +152,7 @@ def test_creates_name_type_personal_birth_year():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],
@@ -185,7 +185,7 @@ def test_creates_name_type_personal_death_year():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],
@@ -219,7 +219,7 @@ def test_creates_name_type_personal_birth_and_death_year():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],
@@ -292,7 +292,7 @@ def test_creates_persons_for_roles():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
 
     assert len(names) == 4
@@ -365,7 +365,7 @@ def test_creates_uncontrolled_affiliation():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],
@@ -420,7 +420,7 @@ def test_creates_controlled_affiliation(monkeypatch):
 
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
 
     assert_equal_for_xml_and_xml_string(
@@ -459,7 +459,7 @@ def test_creates_for_author_only_validation_type():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],
@@ -500,7 +500,7 @@ def test_create_supervisors():
         """)
     names = create_thesis_advisor(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
 
     assert_equal_for_xml_and_xml_string(
@@ -546,7 +546,7 @@ def test_create_opponents():
         """)
     names = create_opponents(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
 
     assert_equal_for_xml_and_xml_string(
@@ -578,7 +578,7 @@ def test_create_examiners():
         """)
     names = create_degree_supervisor(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
 
     assert_equal_for_xml_and_xml_string(
@@ -620,7 +620,7 @@ def test_creates_name_identifiers():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],
@@ -662,7 +662,7 @@ def test_other_contributor_without_role():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
 
     assert_equal_for_xml_and_xml_string(
@@ -695,7 +695,7 @@ def test_creates_affiliation_from_research_group():
 
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
 
     assert len(names) == 1
@@ -742,7 +742,7 @@ def test_replaces_lowercase_x_in_orcid():
         """)
     names = create_name_type_personals(
         source_record,
-        mock_context,
+        mock_cora_client,
     )
     assert_equal_for_xml_and_xml_string(
         names[0],

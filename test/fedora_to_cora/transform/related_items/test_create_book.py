@@ -1,22 +1,21 @@
 import xml.etree.ElementTree as ET
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
+
+from cora_python_client import CoraClient
 from common.test_helper import assert_equal_for_xml_and_xml_string
 from fedora_to_cora.transform.related_items.create_book import create_book
-from cora.context import MockContext
 
 
 def test_create_minimal_book():
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <bookTitle>
                 <title>En boktitel</title>
             </bookTitle>
 
         </publication>
-        """
-    )
-    result = create_book(source_record, MockContext())
+        """)
+    result = create_book(source_record, Mock(CoraClient))
     assert_equal_for_xml_and_xml_string(
         result,
         """
@@ -28,27 +27,23 @@ def test_create_minimal_book():
 
 
 def test_create_no_book():
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
         </publication>
-        """
-    )
-    result = create_book(source_record, MockContext())
+        """)
+    result = create_book(source_record, Mock(CoraClient))
     assert result is None
 
 
 def test_create_book_with_empty_title():
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <bookTitle>
                 <title></title>
             </bookTitle>
         </publication>
-        """
-    )
-    result = create_book(source_record, MockContext())
+        """)
+    result = create_book(source_record, Mock(CoraClient))
     assert result is None
 
 
@@ -60,8 +55,7 @@ def test_create_maximal_book(monkeypatch):
         get_cora_id_by_old_id_mock,
     )
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <bookTitle>
                 <title>En boktitel</title>
@@ -115,9 +109,8 @@ def test_create_maximal_book(monkeypatch):
                 </seriesInfo>
             </seriesInfos>
         </publication>
-        """
-    )
-    result = create_book(source_record, MockContext())
+        """)
+    result = create_book(source_record, Mock(CoraClient))
     assert_equal_for_xml_and_xml_string(
         result,
         """
@@ -152,15 +145,13 @@ def test_create_maximal_book(monkeypatch):
 
 
 def test_returns_none_if_no_book_title():
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <startPage>10</startPage>
             <endPage>30</endPage>
         </publication>
-        """
-    )
-    result = create_book(source_record, MockContext())
+        """)
+    result = create_book(source_record, Mock(CoraClient))
     assert result is None
 
 
@@ -172,29 +163,25 @@ def test_create_weird_book(monkeypatch):
         get_cora_id_by_old_id_mock,
     )
 
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <bookTitle />
         </publication>
-        """
-    )
-    result = create_book(source_record, MockContext())
+        """)
+    result = create_book(source_record, Mock(CoraClient))
     assert result is None
 
 
 def test_create_book_with_html_in_title():
-    source_record = ET.fromstring(
-        """
+    source_record = ET.fromstring("""
         <publication>
             <bookTitle>
                 <title>&lt;p&gt;En boktitel&lt;/p&gt;</title>
                 <subTitle>&lt;div&gt;En bokundertitel&lt;/div&gt;</subTitle>
             </bookTitle>
         </publication>
-        """
-    )
-    result = create_book(source_record, MockContext())
+        """)
+    result = create_book(source_record, Mock(CoraClient))
     assert_equal_for_xml_and_xml_string(
         result,
         """

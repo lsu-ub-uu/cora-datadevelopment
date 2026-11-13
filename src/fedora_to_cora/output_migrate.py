@@ -2,7 +2,7 @@ import xml.etree.ElementTree as ET
 import logging
 from common.xml_utils import pretty_print_xml
 from common.xml_validate import validate_xml, XMLValidationError
-from cora.context import Context
+from cora_python_client import CoraClient
 from fedora_to_cora.output_migration_result import OutputMigrationResult
 from cora.delete import delete_record
 from fedora_to_cora.attachments_migrate import attachments_migrate
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 def output_migrate(
     source_record: ET.Element,
-    context: Context,
+    cora_client: CoraClient,
     apply: bool = False,
     with_binaries: bool = False,
     fedora_url: str | None = "",
@@ -45,7 +45,7 @@ def output_migrate(
         )
 
     try:
-        cora_output = transform_to_cora_output(source_record, context)
+        cora_output = transform_to_cora_output(source_record, cora_client)
     except Exception as e:
         return OutputMigrationResult(
             pid,

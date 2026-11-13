@@ -1,10 +1,12 @@
-from common.test_helper import assert_equal_for_xml_and_xml_string
-from common.xml_utils import pretty_print_xml
-from fedora_to_cora.output_transform import transform_to_cora_output
+from unittest.mock import Mock
 from xml.etree import ElementTree as ET
-from common.common_data import read_source_xml
-from cora.context import MockContext
+
 import pytest
+from cora_python_client import CoraClient, CoraRecord, CoraRecordList
+
+from common.test_helper import assert_equal_for_xml_and_xml_string
+from fedora_to_cora.output_transform import transform_to_cora_output
+from common.common_data import read_source_xml
 
 
 @pytest.fixture(autouse=True)
@@ -16,65 +18,43 @@ def mock_old_record_lookup(monkeypatch):
 
 
 @pytest.fixture
-def mock_diva_search_requests(requests_mock):
-    """
-    Fixture to mock DIVA search requests and return IDs for testing.
+def mock_cora_client_with_linked_records():
+    cora_client = Mock(CoraClient)
+    root_name_and_mock_id_by_record_type = {
+        "diva-organisationSearch": (
+            "organisation",
+            "diva-organisation:15111790767789817",
+        ),
+        "diva-subjectSearch": ("subject", "diva-subject:30224"),
+        "diva-seriesSearch": ("series", "diva-series:17450"),
+        "diva-publisherSearch": ("publisher", "diva-publisher:12345"),
+        "diva-funderSearch": ("funder", "diva-funder:67890"),
+    }
 
-    Returns:
-        dict: A dictionary containing the IDs used in the mocked responses:
-            - affiliation_organisation_id: str
-            - subject_id: str
-            - series_id: str
-            - publisher_id: str
-    """
+    def search_records(*, search_id, search_data):
+        root_name, record_id = root_name_and_mock_id_by_record_type[search_id]
+        record = CoraRecord(xml=ET.fromstring(f"""
+                <record>
+                    <data>
+                        <{root_name}>
+                            <recordInfo><id>{record_id}</id></recordInfo>
+                        </{root_name}>
+                    </data>
+                </record>
+            """))
+        return CoraRecordList([record])
+
+    cora_client.search_records.side_effect = search_records
+    return cora_client
+
+
+def test_output_transform_ultimate(mock_cora_client_with_linked_records):
     affiliation_organisation_id = "diva-organisation:15111790767789817"
     subject_id = "diva-subject:30224"
     series_id = "diva-series:17450"
-    publisher_id = "diva-publisher:12345"
-    funder_id = "diva-funder:67890"
-
-    requests_mock.get(
-        "https://pre.diva-portal.org/rest/record/searchResult/diva-organisationSearch",
-        text=_create_search_mock_response("organisation", affiliation_organisation_id),
-    )
-    requests_mock.get(
-        "https://pre.diva-portal.org/rest/record/searchResult/diva-subjectSearch",
-        text=_create_search_mock_response("subject", subject_id),
-    )
-    requests_mock.get(
-        "https://pre.diva-portal.org/rest/record/searchResult/diva-seriesSearch",
-        text=_create_search_mock_response("series", series_id),
-    )
-    requests_mock.get(
-        "https://pre.diva-portal.org/rest/record/searchResult/diva-publisherSearch",
-        text=_create_search_mock_response("publisher", publisher_id),
-    )
-    requests_mock.get(
-        "https://pre.diva-portal.org/rest/record/searchResult/diva-funderSearch",
-        text=_create_search_mock_response("funder", funder_id),
-    )
-
-    return {
-        "affiliation_organisation_id": affiliation_organisation_id,
-        "subject_id": subject_id,
-        "series_id": series_id,
-        "publisher_id": publisher_id,
-        "funder_id": funder_id,
-    }
-
-
-def test_output_transform_ultimate(mock_diva_search_requests):
-    ids = mock_diva_search_requests
-    affiliation_organisation_id = ids["affiliation_organisation_id"]
-    subject_id = ids["subject_id"]
-    series_id = ids["series_id"]
-
     fedora_xml = read_source_xml("test/data/fedora/mock_publication_ultimate.xml")
 
-    result = transform_to_cora_output(
-        fedora_xml,
-        MockContext("https://pre.diva-portal.org/rest/record/", "test-token"),
-    )
+    result = transform_to_cora_output(fedora_xml, mock_cora_client_with_linked_records)
 
     expected_xml = f"""
     <output>
@@ -242,13 +222,11 @@ def test_output_transform_ultimate(mock_diva_search_requests):
     assert_equal_for_xml_and_xml_string(result, expected_xml)
 
 
-def test_output_transform_book(mock_diva_search_requests):
-    ids = mock_diva_search_requests
-    publisher_id = ids["publisher_id"]
-    subject_id = ids["subject_id"]
-
+def test_output_transform_book(mock_cora_client_with_linked_records):
+    publisher_id = "diva-publisher:12345"
+    subject_id = "diva-subject:30224"
     source_xml = read_source_xml("test/data/fedora/mock_publication_book.xml")
-    result = transform_to_cora_output(source_xml, MockContext())
+    result = transform_to_cora_output(source_xml, mock_cora_client_with_linked_records)
 
     assert_equal_for_xml_and_xml_string(
         result,
@@ -350,13 +328,11 @@ def test_output_transform_book(mock_diva_search_requests):
     )
 
 
-def test_output_transform_book_chapter(mock_diva_search_requests):
-    ids = mock_diva_search_requests
-    publisher_id = ids["publisher_id"]
-    subject_id = ids["subject_id"]
-
+def test_output_transform_book_chapter(mock_cora_client_with_linked_records):
+    publisher_id = "diva-publisher:12345"
+    subject_id = "diva-subject:30224"
     source_xml = read_source_xml("test/data/fedora/mock_publication_book-chapter.xml")
-    result = transform_to_cora_output(source_xml, MockContext())
+    result = transform_to_cora_output(source_xml, mock_cora_client_with_linked_records)
 
     assert_equal_for_xml_and_xml_string(
         result,
@@ -480,10 +456,10 @@ def test_output_transform_book_chapter(mock_diva_search_requests):
     )
 
 
-def test_output_transform_student_thesis(mock_diva_search_requests):
+def test_output_transform_student_thesis(mock_cora_client_with_linked_records):
     fedora_xml = read_source_xml("test/data/fedora/mock_publication_student-thesis.xml")
 
-    result = transform_to_cora_output(fedora_xml, MockContext())
+    result = transform_to_cora_output(fedora_xml, mock_cora_client_with_linked_records)
 
     assert_equal_for_xml_and_xml_string(
         result,
@@ -530,7 +506,7 @@ def test_output_transform_student_thesis(mock_diva_search_requests):
                 <affiliation repeatId="0">
                     <organisation>
                         <linkedRecordType>diva-organisation</linkedRecordType>
-                        <linkedRecordId>{mock_diva_search_requests["affiliation_organisation_id"]}</linkedRecordId>
+                        <linkedRecordId>diva-organisation:15111790767789817</linkedRecordId>
                     </organisation>
                 </affiliation>
             </name>
@@ -586,12 +562,12 @@ def test_output_transform_student_thesis(mock_diva_search_requests):
     )
 
 
-def test_output_transform_conference_paper(mock_diva_search_requests):
+def test_output_transform_conference_paper(mock_cora_client_with_linked_records):
     fedora_xml = read_source_xml(
         "test/data/fedora/mock_publication_conference-paper.xml"
     )
 
-    result = transform_to_cora_output(fedora_xml, MockContext())
+    result = transform_to_cora_output(fedora_xml, mock_cora_client_with_linked_records)
 
     assert_equal_for_xml_and_xml_string(
         result,
@@ -722,7 +698,7 @@ def test_output_transform_minimal():
 
     result = transform_to_cora_output(
         fedora_xml,
-        MockContext(),
+        Mock(CoraClient),
     )
 
     assert_equal_for_xml_and_xml_string(
@@ -867,7 +843,7 @@ def test_output_transform_with_missing_data():
 
     result = transform_to_cora_output(
         fedora_xml,
-        MockContext(),
+        Mock(CoraClient),
     )
 
     assert_equal_for_xml_and_xml_string(
@@ -902,21 +878,3 @@ def test_output_transform_with_missing_data():
         </output>                      
     """,
     )
-
-
-def _create_search_mock_response(tag_name, record_id):
-    return f"""
-    <dataList>
-        <data>
-            <record>
-                <data>
-                    <{tag_name}>
-                        <recordInfo>
-                            <id>{record_id}</id>
-                        </recordInfo>
-                    </{tag_name}>
-                </data>
-            </record>
-        </data>
-    </dataList>
-    """

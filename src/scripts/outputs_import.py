@@ -4,6 +4,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+from cora_python_client import CoraClient
 from common.arg_parser import (
     create_argument_parser,
     classic_arguments,
@@ -22,8 +24,6 @@ from common.print_logo import print_logo
 from multiprocessing import Pool
 from tqdm import tqdm
 from scripts.util.outputs_import_report.save_reports import save_reports
-
-context = None
 
 
 def main():
@@ -98,24 +98,22 @@ def outputs_import(
     print(f"Starting migration of {len(source_record_paths)} records to {cora_url}...")
 
     migration_results = _migrate_outputs(
+        cora_url=cora_url,
         source_record_paths=source_record_paths,
-        system=system,
         login_id=login_id,
         app_token=app_token,
         processes=processes,
         apply=apply,
         binaries=binaries,
         fedora_url=fedora_url,
-        cora_url=cora_url,
     )
 
     relation_migration_results = _migrate_output_relations(
+        cora_url=cora_url,
         migration_results=migration_results,
-        system=system,
         login_id=login_id,
         app_token=app_token,
         processes=processes,
-        cora_url=cora_url,
     )
 
     end_time = time.perf_counter()
@@ -127,12 +125,11 @@ def outputs_import(
     )
 
     save_reports(
-        migration_results,
+        results=migration_results,
+        cora_url=cora_url,
         xml_dir=xml_dir,
-        system=system,
         apply=apply,
         binaries=binaries,
-        cora_url=cora_url,
         output_dir="reports",
         relation_results=relation_migration_results,
         person_summary=person_summary,
@@ -141,14 +138,13 @@ def outputs_import(
 
 def _migrate_outputs(
     source_record_paths: list[str],
-    system: str,
     login_id: str,
     app_token: str | None,
     processes: int,
     apply: bool,
+    cora_url: str,
     binaries: bool = False,
     fedora_url: str | None = None,
-    cora_url: str | None = None,
 ):
     counts = {
         "SUCCESS": 0,
@@ -162,7 +158,6 @@ def _migrate_outputs(
         worker=_migrate_record,
         processes=processes,
         initargs=(
-            system,
             login_id,
             app_token,
             cora_url,
@@ -263,7 +258,6 @@ def _parse_args():
 
 
 def _init_context(
-    system,
     login_id,
     app_token,
     cora_url,
@@ -271,14 +265,11 @@ def _init_context(
     binaries_flag=False,
     fedora_url_arg="",
 ):
-    global context, apply, with_binaries, fedora_url
+    global cora_client, apply, with_binaries, fedora_url
     configure_logging()
-    context = CoraContext(
-        system=system,
-        login_id=login_id,
-        app_token=app_token,
-        cora_url=cora_url,
-    )
+    cora_client = CoraClient(base_url=cora_url)
+    cora_client.login_with_app_token(login_id=login_id, app_token=app_token)
+
     apply = apply_flag
     with_binaries = binaries_flag
     fedora_url = fedora_url_arg
@@ -315,11 +306,13 @@ def _format_progress_counts(
 
 
 def _migrate_record(source_record_path: str):
-    assert context is not None, "Context must be initialized before migrating records"
+    assert (
+        cora_client is not None
+    ), "Cora client must be initialized before migrating records"
     source_record = read_source_xml(source_record_path)
     return output_migrate(
         source_record,
-        context,
+        cora_client,
         apply,
         with_binaries=with_binaries,
         fedora_url=fedora_url,

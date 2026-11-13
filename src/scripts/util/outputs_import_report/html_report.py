@@ -16,14 +16,12 @@ from scripts.util.outputs_import_report.report_data import (
     generate_setup_for_report,
     generate_summary_tables,
     group_error_pids_by_publication_type,
-    resolve_target_system,
 )
 
 
 def save_html_report(
     results: list[OutputMigrationResult],
     xml_dir: str,
-    system: str,
     apply: bool,
     binaries: bool,
     cora_url: str | None,
@@ -35,7 +33,7 @@ def save_html_report(
     grouped_error_pids = group_error_pids_by_publication_type(results)
     domain, timestamp, filepath = generate_setup_for_report(xml_dir, output_dir, "html")
 
-    target_system = resolve_target_system(system, cora_url)
+    target_system = cora_url
     dry_run = format_yes_no(not apply)
     with_binaries = format_yes_no(binaries)
     export_date = extract_export_date(xml_dir)

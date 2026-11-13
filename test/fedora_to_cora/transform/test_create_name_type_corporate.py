@@ -1,18 +1,18 @@
 import xml.etree.ElementTree as ET
 
 import pytest
+from cora_python_client import CoraClient
 from common.test_helper import assert_equal_for_xml_and_xml_string
 from fedora_to_cora.transform.create_name_type_corporate import (
     create_name_type_corporate,
 )
-from unittest.mock import patch
-from cora.context import MockContext
+from unittest.mock import patch, Mock
 
 
 def test_no_responsible_organisation():
     source_record = ET.fromstring("<publication></publication>")
 
-    names = create_name_type_corporate(source_record, MockContext())
+    names = create_name_type_corporate(source_record, Mock(CoraClient))
 
     assert len(names) == 0
 
@@ -30,14 +30,14 @@ def test_empty_responsible_organisation():
         </publication>             
     """)
 
-    names = create_name_type_corporate(source_record, MockContext())
+    names = create_name_type_corporate(source_record, Mock(CoraClient))
 
     assert len(names) == 0
 
 
 @patch("fedora_to_cora.transform.create_name_type_corporate.get_cora_id_by_old_id")
 def test_create_name_type_corporate_from_responsible_organisation(mock_get_cora_id):
-    mock_get_cora_id.side_effect = lambda old_id, record_type, context: {
+    mock_get_cora_id.side_effect = lambda old_id, record_type, cora_client: {
         "879600": "org-12345",
         "879601": "org-67890",
     }.get(old_id, "default-id")
@@ -58,7 +58,7 @@ def test_create_name_type_corporate_from_responsible_organisation(mock_get_cora_
         </publication>
     """)
 
-    names = create_name_type_corporate(source_record, MockContext())
+    names = create_name_type_corporate(source_record, Mock(CoraClient))
     assert_equal_for_xml_and_xml_string(
         names[0],
         """
@@ -117,7 +117,7 @@ def test_role_has_no_repeat_id_for_single_role_types(
         </publication>
     """)
 
-    names = create_name_type_corporate(source_record, MockContext())
+    names = create_name_type_corporate(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         names[0],

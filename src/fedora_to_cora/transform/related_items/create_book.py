@@ -1,5 +1,6 @@
 import xml.etree.ElementTree as ET
-from cora.context import Context
+
+from cora_python_client import CoraClient
 from common.xml_utils import create_group, create_text
 from fedora_to_cora.transform.create_origin_info import create_publisher
 from fedora_to_cora.transform.identifiers.create_doi_se_libr import (
@@ -13,7 +14,9 @@ from fedora_to_cora.transform.related_items.create_series import (
 from fedora_to_cora.clean_rich_text import clean_rich_text
 
 
-def create_book(source_record: ET.Element, context: Context) -> ET.Element | None:
+def create_book(
+    source_record: ET.Element, cora_client: CoraClient
+) -> ET.Element | None:
     source_book_title = source_record.find("./bookTitle")
 
     if source_book_title is None or source_book_title.text is None:
@@ -29,8 +32,8 @@ def create_book(source_record: ET.Element, context: Context) -> ET.Element | Non
             create_identifier_se_libr(source_record),
             _create_edition(source_record),
             _create_part(source_record),
-            create_related_item_type_series(source_record, context),
-            create_publisher(source_record, context),
+            create_related_item_type_series(source_record, cora_client),
+            create_publisher(source_record, cora_client),
         ],
         type="book",
         otherType="text",

@@ -23,10 +23,9 @@ def test_print_console_report_outputs_summary_only(capsys):
     print_console_report(
         results,
         xml_dir="data/fedora_xml/umu/2026-09-21T14:37:18.299640",
-        system="pre",
         apply=False,
         binaries=True,
-        cora_url=None,
+        cora_url="https://example.com",
     )
 
     captured = capsys.readouterr()
@@ -36,7 +35,7 @@ def test_print_console_report_outputs_summary_only(capsys):
     assert "Total records processed: 3" in output
     assert "Migration Status Counts" in output
     assert "Export date: 2026-09-21T14:37:18.299640" in output
-    assert "Target system: pre" in output
+    assert "Target system: https://example.com" in output
     assert "Dry run: Yes" in output
     assert "With binaries: Yes" in output
     assert "FAILED Errors" not in output
@@ -60,11 +59,9 @@ def test_print_console_report_omits_relation_errors_section(capsys):
     print_console_report(
         results,
         xml_dir="data/fedora_xml/umu/outputs",
-        system="pre",
         apply=True,
         binaries=False,
         cora_url="https://cora.example.org",
-        relation_results=relation_results,
     )
 
     output = capsys.readouterr().out

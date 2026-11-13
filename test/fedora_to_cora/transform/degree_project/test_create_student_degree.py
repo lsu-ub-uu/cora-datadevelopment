@@ -1,10 +1,10 @@
 import xml.etree.ElementTree as ET
-from cora.context import MockContext
 from fedora_to_cora.transform.degree_project.create_student_degree import (
     create_student_degrees,
 )
+from cora_python_client import CoraClient
+from unittest.mock import Mock
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 
 
 def test_create_student_degree_thesis_level():
@@ -20,7 +20,7 @@ def test_create_student_degree_thesis_level():
         </publication>
     """)
 
-    student_degrees = create_student_degrees(source_record, MockContext())
+    student_degrees = create_student_degrees(source_record, Mock(CoraClient))
 
     assert len(student_degrees) == 1
     assert_equal_for_xml_and_xml_string(
@@ -50,7 +50,7 @@ def test_create_student_multiple_degree_thesis_level():
         </publication>
     """)
 
-    student_degrees = create_student_degrees(source_record, MockContext())
+    student_degrees = create_student_degrees(source_record, Mock(CoraClient))
 
     assert len(student_degrees) == 2
     assert_equal_for_xml_and_xml_string(
@@ -82,7 +82,7 @@ def test_create_student_degree_hp():
         </publication>
     """)
 
-    student_degrees = create_student_degrees(source_record, MockContext())
+    student_degrees = create_student_degrees(source_record, Mock(CoraClient))
 
     assert len(student_degrees) == 1
     assert_equal_for_xml_and_xml_string(
@@ -120,7 +120,7 @@ def test_create_linked_course(monkeypatch):
         </publication>
     """)
 
-    student_degrees = create_student_degrees(source_record, MockContext())
+    student_degrees = create_student_degrees(source_record, Mock(CoraClient))
     assert len(student_degrees) == 1
     assert_equal_for_xml_and_xml_string(
         student_degrees[0],
@@ -160,7 +160,7 @@ def test_create_linked_programme(monkeypatch):
         </publication>
     """)
 
-    student_degrees = create_student_degrees(source_record, MockContext())
+    student_degrees = create_student_degrees(source_record, Mock(CoraClient))
     assert len(student_degrees) == 1
     assert_equal_for_xml_and_xml_string(
         student_degrees[0],

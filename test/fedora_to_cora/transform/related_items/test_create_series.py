@@ -1,9 +1,11 @@
+from unittest.mock import Mock
 import xml.etree.ElementTree as ET
+
+from cora_python_client import CoraClient
 from fedora_to_cora.transform.related_items.create_series import (
     create_related_item_type_series,
 )
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 
 
 def test_create_controlled_series_link(monkeypatch):
@@ -43,7 +45,7 @@ def test_create_controlled_series_link(monkeypatch):
         </publication>
         """)
 
-    series_items = create_related_item_type_series(source_record, MockContext())
+    series_items = create_related_item_type_series(source_record, Mock(CoraClient))
 
     assert len(series_items) == 2
     assert_equal_for_xml_and_xml_string(
@@ -85,7 +87,7 @@ def test_create_uncontrolled_series():
             </uncontrolledSeriesInfo>
         </publication>
         """)
-    series = create_related_item_type_series(source_record, MockContext())
+    series = create_related_item_type_series(source_record, Mock(CoraClient))
 
     assert len(series) == 1
     assert_equal_for_xml_and_xml_string(
@@ -114,7 +116,7 @@ def test_create_uncontrolled_series_minimal():
             </uncontrolledSeriesInfo>
         </publication>
         """)
-    series = create_related_item_type_series(source_record, MockContext())
+    series = create_related_item_type_series(source_record, Mock(CoraClient))
 
     assert len(series) == 1
     assert_equal_for_xml_and_xml_string(
@@ -150,7 +152,7 @@ def test_create_uncontrolled_series_alternative_title_format():
             </uncontrolledSeriesInfo>
         </publication>
         """)
-    series = create_related_item_type_series(source_record, MockContext())
+    series = create_related_item_type_series(source_record, Mock(CoraClient))
 
     assert len(series) == 1
     assert_equal_for_xml_and_xml_string(

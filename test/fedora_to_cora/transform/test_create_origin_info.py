@@ -1,7 +1,9 @@
+from cora_python_client import CoraClient
+from unittest.mock import Mock
+
 from fedora_to_cora.transform.create_origin_info import create_origin_info
 import xml.etree.ElementTree as ET
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 
 
 def test_origin_info_date_issued():
@@ -11,7 +13,7 @@ def test_origin_info_date_issued():
         </publication>
         """)
 
-    origin_info = create_origin_info(source_record, MockContext())
+    origin_info = create_origin_info(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         origin_info,
@@ -32,7 +34,7 @@ def test_origin_info_date_issued_missing_year():
         </publication>
         """)
 
-    origin_info = create_origin_info(source_record, MockContext())
+    origin_info = create_origin_info(source_record, Mock(CoraClient))
 
     assert origin_info is None
 
@@ -47,7 +49,7 @@ def test_create_agent_from_uncontrolled_publisher():
         </publication>
     """)
 
-    agent = create_origin_info(source_record, MockContext())
+    agent = create_origin_info(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         agent,
@@ -70,7 +72,7 @@ def test_create_agent_from_uncontrolled_publisher():
 def test_create_agent_from_controlled_publisher(monkeypatch):
     mock_old_id = "985"
     expected_cora_id = "diva-publisher:21861441014837120"
-    mock_context = MockContext()
+    mock_context = Mock(CoraClient)
 
     def mock_get_pub(old_id, *args, **kwargs):
         if old_id == mock_old_id:
@@ -132,7 +134,7 @@ def test_does_not_include_publisher_if_book_chapter():
         </publication>
         """)
 
-    origin_info = create_origin_info(source_record, MockContext())
+    origin_info = create_origin_info(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         origin_info,
@@ -161,7 +163,7 @@ def test_does_not_include_publisher_if_conference_paper():
         </publication>
         """)
 
-    origin_info = create_origin_info(source_record, MockContext())
+    origin_info = create_origin_info(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         origin_info,
@@ -192,7 +194,7 @@ def test_does_not_include_publisher_if_editorial_letter():
         </publication>
         """)
 
-    origin_info = create_origin_info(source_record, MockContext())
+    origin_info = create_origin_info(source_record, Mock(CoraClient))
 
     assert_equal_for_xml_and_xml_string(
         origin_info,
