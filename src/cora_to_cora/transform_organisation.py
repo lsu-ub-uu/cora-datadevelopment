@@ -181,7 +181,11 @@ def _create_address(old_org_data: dict):
             create_text("street", street),
             create_text("postcode", postal_code),
             create_text("city", city),
-            create_text("country", _transform_country(country)) if country is not None else None,
+            (
+                create_text("country", _transform_country(country))
+                if country is not None
+                else create_text("country", "se")
+            ),
         ],
     )
 
@@ -249,7 +253,7 @@ def _transform_validation_type(
     old_record_type,
 ):
     if old_record_type == "subOrganisation":
-        return "diva-partOfOrganisation"
+        return "diva-organisation"
     elif old_record_type == "topOrganisation":
         return "diva-topOrganisation"
     else:
@@ -260,8 +264,8 @@ def _transform_organisation_type(
     old_record_type,
 ):
     if old_record_type == "subOrganisation":
-        return "partOfOrganisation"
+        return "organisation"
     elif old_record_type == "topOrganisation":
         return "topOrganisation"
     else:
-        raise Exception(f"Unknown validation type: {old_record_type}")
+        raise Exception(f"Unknown organisation type: {old_record_type}")
