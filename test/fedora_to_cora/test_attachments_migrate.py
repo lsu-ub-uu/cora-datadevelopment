@@ -9,6 +9,22 @@ from cora.upload import UploadError
 from fedora_to_cora.attachments_migrate import attachments_migrate
 
 
+def mock_transform_attachment(source_attachment, validation_type, binary_record_id):
+    file_name = source_attachment.findtext("./fileName")
+    return ET.fromstring(f"""
+        <attachment repeatId="{file_name}">
+            <attachmentFile>
+                <linkedRecordType>binary</linkedRecordType>
+                <linkedRecordId>binary:12345</linkedRecordId>
+            </attachmentFile>
+            <type>fullText</type>
+            <adminInfo>
+                <availability>availableNow</availability>
+            </adminInfo>
+        </attachment>
+    """)
+
+
 @patch("fedora_to_cora.attachments_migrate.attachment_transform")
 @patch("fedora_to_cora.attachments_migrate.binary_record_transform")
 @patch("fedora_to_cora.attachments_migrate.migrate_binary")
@@ -28,22 +44,7 @@ def test_attachments_migrate(
     )
     binary_record_transform_mock.return_value = ET.Element("binaryRecord")
 
-    def transform_attachment(source_attachment, validation_type, binary_record_id):
-        file_name = source_attachment.findtext("./fileName")
-        return ET.fromstring(f"""
-            <attachment repeatId="{file_name}">
-                <attachmentFile>
-                    <linkedRecordType>binary</linkedRecordType>
-                    <linkedRecordId>binary:12345</linkedRecordId>
-                </attachmentFile>
-                <type>fullText</type>
-                <adminInfo>
-                    <availability>availableNow</availability>
-                </adminInfo>
-            </attachment>
-        """)
-
-    attachments_transform_mock.side_effect = transform_attachment
+    attachments_transform_mock.side_effect = mock_transform_attachment
 
     source_record = ET.fromstring("""
         <publication>
@@ -146,22 +147,7 @@ def test_failed_to_create_binary_record(
     )
     binary_record_transform_mock.return_value = ET.Element("binaryRecord")
 
-    def transform_attachment(source_attachment, validation_type, binary_record_id):
-        file_name = source_attachment.findtext("./fileName")
-        return ET.fromstring(f"""
-            <attachment repeatId="{file_name}">
-                <attachmentFile>
-                    <linkedRecordType>binary</linkedRecordType>
-                    <linkedRecordId>binary:12345</linkedRecordId>
-                </attachmentFile>
-                <type>fullText</type>
-                <adminInfo>
-                    <availability>availableNow</availability>
-                </adminInfo>
-            </attachment>
-        """)
-
-    attachments_transform_mock.side_effect = transform_attachment
+    attachments_transform_mock.side_effect = mock_transform_attachment
 
     source_record = ET.fromstring("""
         <publication>
@@ -289,22 +275,7 @@ def test_failed_to_update_record(
     mock_cora_client.update_record.side_effect = CoraError("Failed to update record")
     binary_record_transform_mock.return_value = ET.Element("binaryRecord")
 
-    def transform_attachment(source_attachment, validation_type, binary_record_id):
-        file_name = source_attachment.findtext("./fileName")
-        return ET.fromstring(f"""
-            <attachment repeatId="{file_name}">
-                <attachmentFile>
-                    <linkedRecordType>binary</linkedRecordType>
-                    <linkedRecordId>binary:12345</linkedRecordId>
-                </attachmentFile>
-                <type>fullText</type>
-                <adminInfo>
-                    <availability>availableNow</availability>
-                </adminInfo>
-            </attachment>
-        """)
-
-    attachments_transform_mock.side_effect = transform_attachment
+    attachments_transform_mock.side_effect = mock_transform_attachment
     delete_record_mock = mock_cora_client.delete_record
 
     source_record = ET.fromstring("""
@@ -371,22 +342,7 @@ def test_roll_back_binary_records_when_something_fails(
 
     binary_record_transform_mock.return_value = ET.Element("binaryRecord")
 
-    def transform_attachment(source_attachment, validation_type, binary_record_id):
-        file_name = source_attachment.findtext("./fileName")
-        return ET.fromstring(f"""
-            <attachment repeatId="{file_name}">
-                <attachmentFile>
-                    <linkedRecordType>binary</linkedRecordType>
-                    <linkedRecordId>binary:12345</linkedRecordId>
-                </attachmentFile>
-                <type>fullText</type>
-                <adminInfo>
-                    <availability>availableNow</availability>
-                </adminInfo>
-            </attachment>
-        """)
-
-    attachments_transform_mock.side_effect = transform_attachment
+    attachments_transform_mock.side_effect = mock_transform_attachment
     delete_record_mock = mock_cora_client.delete_record
 
     source_record = ET.fromstring("""
@@ -457,22 +413,7 @@ def test_respects_attachment_order(
     )
     binary_record_transform_mock.return_value = ET.Element("binaryRecord")
 
-    def transform_attachment(source_attachment, validation_type, binary_record_id):
-        file_name = source_attachment.findtext("./fileName")
-        return ET.fromstring(f"""
-            <attachment repeatId="{file_name}">
-                <attachmentFile>
-                    <linkedRecordType>binary</linkedRecordType>
-                    <linkedRecordId>binary:12345</linkedRecordId>
-                </attachmentFile>
-                <type>fullText</type>
-                <adminInfo>
-                    <availability>availableNow</availability>
-                </adminInfo>
-            </attachment>
-        """)
-
-    attachments_transform_mock.side_effect = transform_attachment
+    attachments_transform_mock.side_effect = mock_transform_attachment
 
     source_record = ET.fromstring("""
         <publication>
@@ -587,26 +528,9 @@ def test_attachments_note(
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
     binary_record_transform_mock.return_value = ET.Element("binaryRecord")
 
-    def transform_attachment(source_attachment, validation_type, binary_record_id):
-        file_name = source_attachment.findtext("./fileName")
-        return ET.fromstring(f"""
-            <attachment repeatId="{file_name}">
-                <attachmentFile>
-                    <linkedRecordType>binary</linkedRecordType>
-                    <linkedRecordId>binary:12345</linkedRecordId>
-                </attachmentFile>
-                <type>fullText</type>
-                <adminInfo>
-                    <availability>availableNow</availability>
-                </adminInfo>
-            </attachment>
-        """)
-
-    attachments_transform_mock.side_effect = transform_attachment
+    attachments_transform_mock.side_effect = mock_transform_attachment
 
     source_record = ET.fromstring("""
         <publication>
@@ -659,7 +583,7 @@ def test_attachments_note(
         mock_cora_client,
     )
 
-    updated_cora_record = update_record_mock.mock_calls[0].args[0].xml
+    updated_cora_record = mock_cora_client.update_record.mock_calls[0].args[0].xml
 
     assert (
         updated_cora_record.findtext(
@@ -678,8 +602,6 @@ def test_migrate_attachment_waiting_to_be_published(_migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -715,8 +637,8 @@ def test_migrate_attachment_waiting_to_be_published(_migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -749,8 +671,6 @@ def test_migrate_attachment_published(_migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -787,8 +707,8 @@ def test_migrate_attachment_published(_migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -821,8 +741,6 @@ def test_migrate_attachment_future_publish_date(_migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -859,8 +777,8 @@ def test_migrate_attachment_future_publish_date(_migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -903,8 +821,6 @@ def test_migrate_attachment_future_publish_date_approved_by_admin(
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -941,8 +857,8 @@ def test_migrate_attachment_future_publish_date_approved_by_admin(
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -983,8 +899,6 @@ def test_migrate_attachment_future_publish_date_has_passed(_migrate_binary_mock)
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1021,8 +935,8 @@ def test_migrate_attachment_future_publish_date_has_passed(_migrate_binary_mock)
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1057,8 +971,6 @@ def test_migrate_attachment_waiting_to_be_archived(_migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1094,8 +1006,8 @@ def test_migrate_attachment_waiting_to_be_archived(_migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -1127,8 +1039,6 @@ def test_migrate_attachment_archived(_migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1165,8 +1075,8 @@ def test_migrate_attachment_archived(_migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -1199,8 +1109,6 @@ def test_migrate_attachment_waiting_for_future_available_until(
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1237,8 +1145,8 @@ def test_migrate_attachment_waiting_for_future_available_until(
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -1281,8 +1189,6 @@ def test_migrate_attachment_future_unpublish_date_approved_by_admin(
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1320,8 +1226,8 @@ def test_migrate_attachment_future_unpublish_date_approved_by_admin(
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -1364,8 +1270,6 @@ def test_migrate_attachment_future_unpublish_date_has_passed(
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1403,8 +1307,8 @@ def test_migrate_attachment_future_unpublish_date_has_passed(
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1448,8 +1352,6 @@ def test_migrate_attachment_future_wished_publish_and_unpublish(
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1487,8 +1389,8 @@ def test_migrate_attachment_future_wished_publish_and_unpublish(
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1541,8 +1443,6 @@ def test_migrate_attachment_future_publish_and_unpublish_approved_by_admin(
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1580,8 +1480,8 @@ def test_migrate_attachment_future_publish_and_unpublish_approved_by_admin(
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1634,8 +1534,6 @@ def test_migrate_attachment_past_publish_and_future_unpublish(
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1673,8 +1571,8 @@ def test_migrate_attachment_past_publish_and_future_unpublish(
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1716,8 +1614,6 @@ def test_migrate_attachment_past_publish_and_unpublish(_migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1755,8 +1651,8 @@ def test_migrate_attachment_past_publish_and_unpublish(_migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1796,8 +1692,6 @@ def test_secrecy(_migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1836,8 +1730,8 @@ def test_secrecy(_migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1868,8 +1762,6 @@ def test_secrecy_with_to_be_published(_migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1908,8 +1800,8 @@ def test_secrecy_with_to_be_published(_migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0].xml
+    created_binary_record = mock_cora_client.create_record.call_args.args[0]
+    updated_output_record = mock_cora_client.update_record.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1940,8 +1832,6 @@ def test_skips_deleted_attachment(migrate_binary_mock):
             "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
         )
     )
-    create_record_mock = mock_cora_client.create_record
-    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1976,6 +1866,6 @@ def test_skips_deleted_attachment(migrate_binary_mock):
 
     attachments_migrate(source_record, cora_record, mock_cora_client)
 
-    create_record_mock.assert_not_called()
+    mock_cora_client.create_record.assert_not_called()
     migrate_binary_mock.assert_not_called()
-    update_record_mock.assert_not_called()
+    mock_cora_client.update_record.assert_not_called()
