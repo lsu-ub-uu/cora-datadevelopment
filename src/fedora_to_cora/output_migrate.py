@@ -2,7 +2,13 @@ import xml.etree.ElementTree as ET
 import logging
 from common.xml_utils import pretty_print_xml
 from common.xml_validate import validate_xml, XMLValidationError
-from cora_python_client import CoraClient
+from cora_python_client import (
+    CoraClient,
+    CoraRecord,
+    CoraValidationError,
+    CoraError,
+    CoraConflictError,
+)
 from fedora_to_cora.output_migration_result import OutputMigrationResult
 from cora.delete import delete_record
 from fedora_to_cora.attachments_migrate import attachments_migrate
@@ -54,19 +60,16 @@ def output_migrate(
             errors=[f"Failed to transform to cora output: {e}"],
         )
 
-    valid, errors = validate_record(
-        cora_output,
-        record_type="diva-output",
-        context=context,
-    )
-    if not valid:
+    try:
+        cora_client.validate_record(cora_output, record_type="diva-output")
+    except CoraValidationError as validation_error:
         return _handle_failed_cora_validation(
-            errors,
+            validation_error.errors,
             pid,
             publication_type,
             source_record,
             cora_output,
-            context,
+            cora_client,
             apply,
             with_binaries,
             fedora_url,
@@ -118,15 +121,15 @@ def output_migrate(
 
 def _migrate_attachments_with_rollback(
     source_record: ET.Element,
-    created_record: ET.Element,
-    context: Context,
+    created_record: CoraRecord,
+    cora_client: CoraClient,
     *,
     fedora_url: str | None = "",
 ) -> tuple[bool, list[str] | None]:
     success, errors = attachments_migrate(
         source_record,
         created_record,
-        context,
+        cora_client,
         fedora_url=fedora_url,
     )
 
@@ -134,7 +137,7 @@ def _migrate_attachments_with_rollback(
         logger.error(
             f"❌ Failed to migrate attachments for record with old id {source_record.findtext('.//pid')} Rolling back."
         )
-        delete_record(created_record, context)
+        cora_client.delete_record(created_record)
 
     return success, errors
 
@@ -145,7 +148,7 @@ def _handle_failed_cora_validation(
     publication_type: str | None,
     source_record: ET.Element,
     cora_output: ET.Element,
-    context: Context,
+    cora_client: CoraClient,
     apply: bool,
     with_binaries: bool = False,
     fedora_url: str | None = "",
@@ -167,7 +170,7 @@ def _handle_failed_cora_validation(
         publication_type,
         source_record,
         cora_output,
-        context,
+        cora_client,
         apply,
         with_binaries,
         fedora_url,
@@ -180,7 +183,7 @@ def _migrate_record_as_classic_quality(
     publication_type: str | None,
     source_record: ET.Element,
     cora_output: ET.Element,
-    context: Context,
+    cora_client: CoraClient,
     apply: bool,
     with_binaries: bool = False,
     fedora_url: str | None = "",
@@ -192,7 +195,7 @@ def _migrate_record_as_classic_quality(
             f"Validating classic quality record for old id {pid}:\n{pretty_print_xml(classic_quality_record)}"
         )
         return _dry_run_classic_quality_migration(
-            classic_quality_record, pid, publication_type, context, errors
+            classic_quality_record, pid, publication_type, cora_client, errors
         )
     else:
         logger.warning(
@@ -202,7 +205,7 @@ def _migrate_record_as_classic_quality(
             classic_quality_record,
             pid,
             publication_type,
-            context,
+            cora_client,
             errors,
             source_record=source_record,
             with_binaries=with_binaries,
@@ -214,26 +217,23 @@ def _dry_run_classic_quality_migration(
     classic_quality_record: ET.Element,
     pid: str,
     publication_type: str | None,
-    context: Context,
+    cora_client: CoraClient,
     errors: list[str] | None,
 ) -> OutputMigrationResult:
-    classic_valid, classic_errors = validate_record(
-        classic_quality_record,
-        record_type="diva-output",
-        context=context,
-    )
-    if classic_valid:
+    try:
+        cora_client.validate_record(classic_quality_record, record_type="diva-output")
+    except CoraValidationError as validation_error:
         return OutputMigrationResult(
             pid,
             publication_type,
-            status="CLASSIC_QUALITY",
-            errors=errors,
+            status="FAILED",
+            errors=validation_error.errors,
         )
     return OutputMigrationResult(
         pid,
         publication_type,
-        status="FAILED",
-        errors=classic_errors,
+        status="CLASSIC_QUALITY",
+        errors=errors,
     )
 
 
@@ -241,59 +241,55 @@ def _apply_classic_quality_migration(
     classic_quality_record: ET.Element,
     pid: str,
     publication_type: str | None,
-    context: Context,
+    cora_client: CoraClient,
     errors: list[str] | None,
     *,
     source_record: ET.Element,
     with_binaries: bool = False,
     fedora_url: str | None = "",
 ):
-    create_result = create_record(
-        classic_quality_record,
-        record_type="diva-output",
-        context=context,
-    )
-    if is_success_result(create_result):
-        if with_binaries:
-            success, attachment_errors = _migrate_attachments_with_rollback(
-                source_record,
-                create_result.response_data,
-                context,
-                fedora_url=fedora_url,
-            )
-            if not success:
-
-                return OutputMigrationResult(
-                    pid,
-                    publication_type,
-                    status="FAILED",
-                    errors=attachment_errors,
-                )
-        return OutputMigrationResult(
-            pid,
-            publication_type,
-            status="CLASSIC_QUALITY",
-            errors=errors,
-            cora_id=create_result.record_id,
-            relations=create_relations(classic_quality_record),
+    try:
+        created_record = cora_client.create_record(
+            classic_quality_record, record_type="diva-output"
         )
-    else:
-        if _create_failed_due_to_duplicate(create_result, pid):
+    except CoraError as error:
+        if _create_failed_due_to_duplicate(error, pid):
             return OutputMigrationResult(
                 pid,
                 publication_type,
                 status="SKIPPED",
                 errors=["A record with the same oldId already exists in the system"],
             )
-        logger.error(
-            f"❌ Failed to create classic quality record for old id {pid}. {create_result.error}"
+        else:
+            logger.error(
+                f"❌ Failed to create classic quality record for old id {pid}. {error}"
+            )
+            return OutputMigrationResult(
+                pid, publication_type, status="FAILED", errors=[str(error)]
+            )
+
+    if with_binaries:
+        success, attachment_errors = _migrate_attachments_with_rollback(
+            source_record,
+            created_record,
+            cora_client,
+            fedora_url=fedora_url,
         )
-        return OutputMigrationResult(
-            pid,
-            publication_type,
-            status="FAILED",
-            errors=[create_result.error] if create_result.error is not None else [],
-        )
+        if not success:
+            return OutputMigrationResult(
+                pid,
+                publication_type,
+                status="FAILED",
+                errors=attachment_errors,
+            )
+    return OutputMigrationResult(
+        pid,
+        publication_type,
+        status="CLASSIC_QUALITY",
+        errors=errors,
+        cora_id=created_record.id,
+        relations=create_relations(classic_quality_record),
+    )
 
 
 def _has_duplicate_old_id(errors: list[str] | None, old_id: str) -> bool:
@@ -305,10 +301,8 @@ def _has_duplicate_old_id(errors: list[str] | None, old_id: str) -> bool:
     )
 
 
-def _create_failed_due_to_duplicate(
-    create_result: CreateRecordFailureResult, old_id: str
-) -> bool:
-    return create_result.status == 409 and (
+def _create_failed_due_to_duplicate(error: CoraError, old_id: str) -> bool:
+    return isinstance(error, CoraConflictError) and (
         f"A record matching the unique rule with [key: oldId, value: {old_id}] already exists in the system"
-        in create_result.error
+        in error.message
     )

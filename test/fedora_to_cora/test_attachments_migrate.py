@@ -1,21 +1,49 @@
 from freezegun import freeze_time
 import xml.etree.ElementTree as ET
-from unittest.mock import MagicMock
+from unittest.mock import Mock, patch
+from cora_python_client import CoraClient, CoraError, CoraRecord
+import pytest
 
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.create import CreateRecordFailureResult, CreateRecordSuccessResult
-from cora.update import UpdateRecordResult
 from cora.upload import UploadError
 from fedora_to_cora.attachments_migrate import attachments_migrate
-from cora.context import MockContext
 
 
-def test_attachments_migrate(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    migrate_binary_mock = _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
-    binary_record_transform_mock = _set_up_binary_record_transform_mock(monkeypatch)
-    attachments_transform_mock = _set_up_attachments_transform_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.attachment_transform")
+@patch("fedora_to_cora.attachments_migrate.binary_record_transform")
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_attachments_migrate(
+    migrate_binary_mock, binary_record_transform_mock, attachments_transform_mock
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    mock_cora_client.update_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    binary_record_transform_mock.return_value = ET.Element("binaryRecord")
+
+    def transform_attachment(source_attachment, validation_type, binary_record_id):
+        file_name = source_attachment.findtext("./fileName")
+        return ET.fromstring(f"""
+            <attachment repeatId="{file_name}">
+                <attachmentFile>
+                    <linkedRecordType>binary</linkedRecordType>
+                    <linkedRecordId>binary:12345</linkedRecordId>
+                </attachmentFile>
+                <type>fullText</type>
+                <adminInfo>
+                    <availability>availableNow</availability>
+                </adminInfo>
+            </attachment>
+        """)
+
+    attachments_transform_mock.side_effect = transform_attachment
 
     source_record = ET.fromstring("""
         <publication>
@@ -41,7 +69,7 @@ def test_attachments_migrate(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -51,24 +79,24 @@ def test_attachments_migrate(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
     attachments_migrate(
         source_record,
         cora_record,
-        MockContext(),
+        mock_cora_client,
     )
 
     assert binary_record_transform_mock.call_count == 2
-    assert create_record_mock.call_count == 2
+    assert mock_cora_client.create_record.call_count == 2
     assert migrate_binary_mock.call_count == 2
     assert attachments_transform_mock.call_count == 2
-    assert update_record_mock.call_count == 1
+    assert mock_cora_client.update_record.call_count == 1
 
-    assert len(update_record_mock.mock_calls) == 1
-    updated_cora_record = update_record_mock.mock_calls[0].args[0]
+    assert len(mock_cora_client.update_record.mock_calls) == 1
+    updated_cora_record = mock_cora_client.update_record.mock_calls[0].args[0]
     assert_equal_for_xml_and_xml_string(
-        updated_cora_record,
+        updated_cora_record.xml,
         """
         <record>
             <data>
@@ -106,12 +134,34 @@ def test_attachments_migrate(monkeypatch):
     )
 
 
-def test_failed_to_create_binary_record(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch, fail=True)
-    migrate_binary_mock = _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
-    binary_record_transform_mock = _set_up_binary_record_transform_mock(monkeypatch)
-    attachments_transform_mock = _set_up_attachments_transform_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.attachment_transform")
+@patch("fedora_to_cora.attachments_migrate.binary_record_transform")
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_failed_to_create_binary_record(
+    migrate_binary_mock, binary_record_transform_mock, attachments_transform_mock
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.side_effect = CoraError(
+        "Failed to create binary record"
+    )
+    binary_record_transform_mock.return_value = ET.Element("binaryRecord")
+
+    def transform_attachment(source_attachment, validation_type, binary_record_id):
+        file_name = source_attachment.findtext("./fileName")
+        return ET.fromstring(f"""
+            <attachment repeatId="{file_name}">
+                <attachmentFile>
+                    <linkedRecordType>binary</linkedRecordType>
+                    <linkedRecordId>binary:12345</linkedRecordId>
+                </attachmentFile>
+                <type>fullText</type>
+                <adminInfo>
+                    <availability>availableNow</availability>
+                </adminInfo>
+            </attachment>
+        """)
+
+    attachments_transform_mock.side_effect = transform_attachment
 
     source_record = ET.fromstring("""
         <publication>
@@ -130,7 +180,7 @@ def test_failed_to_create_binary_record(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -140,33 +190,41 @@ def test_failed_to_create_binary_record(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
     success, errors = attachments_migrate(
         source_record,
         cora_record,
-        MockContext(),
+        mock_cora_client,
     )
 
     assert binary_record_transform_mock.call_count == 1
-    assert create_record_mock.call_count == 1
+    assert mock_cora_client.create_record.call_count == 1
     assert migrate_binary_mock.call_count == 0
     assert attachments_transform_mock.call_count == 0
-    assert update_record_mock.call_count == 0
+    mock_cora_client.update_record.assert_not_called()
 
     assert not success
     assert errors is not None
     assert len(errors) == 1
-    assert errors[0] == "Failed to create binary record"
+    assert errors[0] == "CoraError: Failed to create binary record"
 
 
-def test_failed_to_migrate_binary(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    migrate_binary_mock = _set_up_migrate_binary_mock(monkeypatch, fail=True)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
-    binary_record_transform_mock = _set_up_binary_record_transform_mock(monkeypatch)
-    attachments_transform_mock = _set_up_attachments_transform_mock(monkeypatch)
-    delete_record_mock = _set_up_delete_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.attachment_transform")
+@patch("fedora_to_cora.attachments_migrate.binary_record_transform")
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_failed_to_migrate_binary(
+    migrate_binary_mock, binary_record_transform_mock, attachments_transform_mock
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    migrate_binary_mock.side_effect = Exception("Failed to migrate binary")
+    binary_record_transform_mock.return_value = ET.Element("binaryRecord")
+    delete_record_mock = mock_cora_client.delete_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -185,7 +243,7 @@ def test_failed_to_migrate_binary(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -195,19 +253,19 @@ def test_failed_to_migrate_binary(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
     success, errors = attachments_migrate(
         source_record,
         cora_record,
-        MockContext(),
+        mock_cora_client,
     )
 
     assert binary_record_transform_mock.call_count == 1
-    assert create_record_mock.call_count == 1
+    assert mock_cora_client.create_record.call_count == 1
     assert migrate_binary_mock.call_count == 1
     assert attachments_transform_mock.call_count == 0
-    assert update_record_mock.call_count == 0
+    mock_cora_client.update_record.assert_not_called()
     assert delete_record_mock.call_count == 1
 
     assert not success
@@ -216,16 +274,38 @@ def test_failed_to_migrate_binary(monkeypatch):
     assert errors[0] == "Failed to migrate binary"
 
 
-def test_failed_to_update_record(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    migrate_binary_mock = _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch, fail=True)
-    binary_record_transform_mock = _set_up_binary_record_transform_mock(monkeypatch)
-    attachments_transform_mock = _set_up_attachments_transform_mock(monkeypatch)
-    delete_record_mock = MagicMock()
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.delete_record", delete_record_mock
+@patch("fedora_to_cora.attachments_migrate.attachment_transform")
+@patch("fedora_to_cora.attachments_migrate.binary_record_transform")
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_failed_to_update_record(
+    migrate_binary_mock, binary_record_transform_mock, attachments_transform_mock
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
     )
+    mock_cora_client.update_record.side_effect = CoraError("Failed to update record")
+    binary_record_transform_mock.return_value = ET.Element("binaryRecord")
+
+    def transform_attachment(source_attachment, validation_type, binary_record_id):
+        file_name = source_attachment.findtext("./fileName")
+        return ET.fromstring(f"""
+            <attachment repeatId="{file_name}">
+                <attachmentFile>
+                    <linkedRecordType>binary</linkedRecordType>
+                    <linkedRecordId>binary:12345</linkedRecordId>
+                </attachmentFile>
+                <type>fullText</type>
+                <adminInfo>
+                    <availability>availableNow</availability>
+                </adminInfo>
+            </attachment>
+        """)
+
+    attachments_transform_mock.side_effect = transform_attachment
+    delete_record_mock = mock_cora_client.delete_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -244,7 +324,7 @@ def test_failed_to_update_record(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -254,41 +334,60 @@ def test_failed_to_update_record(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
     success, errors = attachments_migrate(
         source_record,
         cora_record,
-        MockContext(),
+        mock_cora_client,
     )
 
     assert binary_record_transform_mock.call_count == 1
-    assert create_record_mock.call_count == 1
+    assert mock_cora_client.create_record.call_count == 1
     assert migrate_binary_mock.call_count == 1
     assert attachments_transform_mock.call_count == 1
-    assert update_record_mock.call_count == 1
+    assert mock_cora_client.update_record.call_count == 1
     assert delete_record_mock.call_count == 1
 
     assert not success
     assert errors is not None
     assert len(errors) == 1
-    assert errors[0] == "Failed to update record"
+    assert errors[0] == "CoraError: Failed to update record"
 
 
-def test_roll_back_binary_records_when_something_fails(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    migrate_binary_mock = _set_up_migrate_binary_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.attachment_transform")
+@patch("fedora_to_cora.attachments_migrate.binary_record_transform")
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_roll_back_binary_records_when_something_fails(
+    migrate_binary_mock, binary_record_transform_mock, attachments_transform_mock
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
     migrate_binary_mock.side_effect = [None, UploadError("Failed to upload binary")]
 
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+    binary_record_transform_mock.return_value = ET.Element("binaryRecord")
 
-    binary_record_transform_mock = _set_up_binary_record_transform_mock(monkeypatch)
-    attachments_transform_mock = _set_up_attachments_transform_mock(monkeypatch)
+    def transform_attachment(source_attachment, validation_type, binary_record_id):
+        file_name = source_attachment.findtext("./fileName")
+        return ET.fromstring(f"""
+            <attachment repeatId="{file_name}">
+                <attachmentFile>
+                    <linkedRecordType>binary</linkedRecordType>
+                    <linkedRecordId>binary:12345</linkedRecordId>
+                </attachmentFile>
+                <type>fullText</type>
+                <adminInfo>
+                    <availability>availableNow</availability>
+                </adminInfo>
+            </attachment>
+        """)
 
-    delete_record_mock = MagicMock()
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.delete_record", delete_record_mock
-    )
+    attachments_transform_mock.side_effect = transform_attachment
+    delete_record_mock = mock_cora_client.delete_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -313,7 +412,7 @@ def test_roll_back_binary_records_when_something_fails(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -323,19 +422,19 @@ def test_roll_back_binary_records_when_something_fails(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
     success, errors = attachments_migrate(
         source_record,
         cora_record,
-        MockContext(),
+        mock_cora_client,
     )
 
     assert binary_record_transform_mock.call_count == 2
-    assert create_record_mock.call_count == 2
+    assert mock_cora_client.create_record.call_count == 2
     assert migrate_binary_mock.call_count == 2
     assert attachments_transform_mock.call_count == 1
-    assert update_record_mock.call_count == 0
+    mock_cora_client.update_record.assert_not_called()
     assert delete_record_mock.call_count == 2
 
     assert not success
@@ -344,12 +443,36 @@ def test_roll_back_binary_records_when_something_fails(monkeypatch):
     assert errors[0] == "UploadError: Failed to upload binary"
 
 
-def test_respects_attachment_order(monkeypatch):
-    _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
-    _set_up_binary_record_transform_mock(monkeypatch)
-    _set_up_attachments_transform_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.attachment_transform")
+@patch("fedora_to_cora.attachments_migrate.binary_record_transform")
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_respects_attachment_order(
+    migrate_binary_mock, binary_record_transform_mock, attachments_transform_mock
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    binary_record_transform_mock.return_value = ET.Element("binaryRecord")
+
+    def transform_attachment(source_attachment, validation_type, binary_record_id):
+        file_name = source_attachment.findtext("./fileName")
+        return ET.fromstring(f"""
+            <attachment repeatId="{file_name}">
+                <attachmentFile>
+                    <linkedRecordType>binary</linkedRecordType>
+                    <linkedRecordId>binary:12345</linkedRecordId>
+                </attachmentFile>
+                <type>fullText</type>
+                <adminInfo>
+                    <availability>availableNow</availability>
+                </adminInfo>
+            </attachment>
+        """)
+
+    attachments_transform_mock.side_effect = transform_attachment
 
     source_record = ET.fromstring("""
         <publication>
@@ -384,7 +507,7 @@ def test_respects_attachment_order(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -394,15 +517,15 @@ def test_respects_attachment_order(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
     attachments_migrate(
         source_record,
         cora_record,
-        MockContext(),
+        mock_cora_client,
     )
 
-    updated_cora_record = update_record_mock.mock_calls[0].args[0]
+    updated_cora_record = mock_cora_client.update_record.mock_calls[0].args[0].xml
     assert_equal_for_xml_and_xml_string(
         updated_cora_record,
         """
@@ -452,12 +575,38 @@ def test_respects_attachment_order(monkeypatch):
     )
 
 
-def test_attachments_note(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    migrate_binary_mock = _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
-    binary_record_transform_mock = _set_up_binary_record_transform_mock(monkeypatch)
-    attachments_transform_mock = _set_up_attachments_transform_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.attachment_transform")
+@patch("fedora_to_cora.attachments_migrate.binary_record_transform")
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_attachments_note(
+    migrate_binary_mock, binary_record_transform_mock, attachments_transform_mock
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
+    binary_record_transform_mock.return_value = ET.Element("binaryRecord")
+
+    def transform_attachment(source_attachment, validation_type, binary_record_id):
+        file_name = source_attachment.findtext("./fileName")
+        return ET.fromstring(f"""
+            <attachment repeatId="{file_name}">
+                <attachmentFile>
+                    <linkedRecordType>binary</linkedRecordType>
+                    <linkedRecordId>binary:12345</linkedRecordId>
+                </attachmentFile>
+                <type>fullText</type>
+                <adminInfo>
+                    <availability>availableNow</availability>
+                </adminInfo>
+            </attachment>
+        """)
+
+    attachments_transform_mock.side_effect = transform_attachment
 
     source_record = ET.fromstring("""
         <publication>
@@ -492,7 +641,7 @@ def test_attachments_note(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -502,15 +651,15 @@ def test_attachments_note(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
     attachments_migrate(
         source_record,
         cora_record,
-        MockContext(),
+        mock_cora_client,
     )
 
-    updated_cora_record = update_record_mock.mock_calls[0].args[0]
+    updated_cora_record = update_record_mock.mock_calls[0].args[0].xml
 
     assert (
         updated_cora_record.findtext(
@@ -521,10 +670,16 @@ def test_attachments_note(monkeypatch):
 
 
 # 1.1
-def test_migrate_attachment_waiting_to_be_published(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_waiting_to_be_published(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -546,7 +701,7 @@ def test_migrate_attachment_waiting_to_be_published(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -556,12 +711,12 @@ def test_migrate_attachment_waiting_to_be_published(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -586,10 +741,16 @@ def test_migrate_attachment_waiting_to_be_published(monkeypatch):
 
 # 1.2
 @freeze_time("2023-01-02T12:00:00+00:00")
-def test_migrate_attachment_published(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_published(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -612,7 +773,7 @@ def test_migrate_attachment_published(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -622,12 +783,12 @@ def test_migrate_attachment_published(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -652,10 +813,16 @@ def test_migrate_attachment_published(monkeypatch):
 
 # 2.1
 @freeze_time("2023-01-02T12:00:00+00:00")
-def test_migrate_attachment_future_publish_date(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_future_publish_date(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -678,7 +845,7 @@ def test_migrate_attachment_future_publish_date(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -688,12 +855,12 @@ def test_migrate_attachment_future_publish_date(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -726,10 +893,18 @@ def test_migrate_attachment_future_publish_date(monkeypatch):
 
 # 2.2
 @freeze_time("2023-01-02T12:00:00+00:00")
-def test_migrate_attachment_future_publish_date_approved_by_admin(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_future_publish_date_approved_by_admin(
+    _migrate_binary_mock,
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -752,7 +927,7 @@ def test_migrate_attachment_future_publish_date_approved_by_admin(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -762,12 +937,12 @@ def test_migrate_attachment_future_publish_date_approved_by_admin(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -800,10 +975,16 @@ def test_migrate_attachment_future_publish_date_approved_by_admin(monkeypatch):
 
 # 2.3
 @freeze_time("2023-01-02T12:00:00+00:00")
-def test_migrate_attachment_future_publish_date_has_passed(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_future_publish_date_has_passed(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -826,7 +1007,7 @@ def test_migrate_attachment_future_publish_date_has_passed(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -836,12 +1017,12 @@ def test_migrate_attachment_future_publish_date_has_passed(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -868,10 +1049,16 @@ def test_migrate_attachment_future_publish_date_has_passed(monkeypatch):
 
 
 # 3.1
-def test_migrate_attachment_waiting_to_be_archived(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_waiting_to_be_archived(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -893,7 +1080,7 @@ def test_migrate_attachment_waiting_to_be_archived(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output>
@@ -903,12 +1090,12 @@ def test_migrate_attachment_waiting_to_be_archived(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -932,10 +1119,16 @@ def test_migrate_attachment_waiting_to_be_archived(monkeypatch):
 
 # 3.2
 @freeze_time("2023-01-02T12:00:00+00:00")
-def test_migrate_attachment_archived(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_archived(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -958,7 +1151,7 @@ def test_migrate_attachment_archived(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -968,12 +1161,12 @@ def test_migrate_attachment_archived(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -996,10 +1189,18 @@ def test_migrate_attachment_archived(monkeypatch):
 
 
 # 4.1
-def test_migrate_attachment_waiting_for_future_available_until(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_waiting_for_future_available_until(
+    _migrate_binary_mock,
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1022,7 +1223,7 @@ def test_migrate_attachment_waiting_for_future_available_until(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output>
@@ -1032,12 +1233,12 @@ def test_migrate_attachment_waiting_for_future_available_until(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -1070,10 +1271,18 @@ def test_migrate_attachment_waiting_for_future_available_until(monkeypatch):
 
 # 4.2
 @freeze_time("2023-02-02T12:00:00+00:00")
-def test_migrate_attachment_future_unpublish_date_approved_by_admin(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_future_unpublish_date_approved_by_admin(
+    _migrate_binary_mock,
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1097,7 +1306,7 @@ def test_migrate_attachment_future_unpublish_date_approved_by_admin(monkeypatch)
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1107,12 +1316,12 @@ def test_migrate_attachment_future_unpublish_date_approved_by_admin(monkeypatch)
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
         "./data/output/attachments/reviewed"
@@ -1145,10 +1354,18 @@ def test_migrate_attachment_future_unpublish_date_approved_by_admin(monkeypatch)
 
 # 4.3
 @freeze_time("2023-03-01T12:00:00+00:00")
-def test_migrate_attachment_future_unpublish_date_has_passed(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_future_unpublish_date_has_passed(
+    _migrate_binary_mock,
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1172,7 +1389,7 @@ def test_migrate_attachment_future_unpublish_date_has_passed(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1182,12 +1399,12 @@ def test_migrate_attachment_future_unpublish_date_has_passed(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1221,10 +1438,18 @@ def test_migrate_attachment_future_unpublish_date_has_passed(monkeypatch):
 
 # 5.1
 @freeze_time("2023-01-01T12:00:00+00:00")
-def test_migrate_attachment_future_wished_publish_and_unpublish(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_future_wished_publish_and_unpublish(
+    _migrate_binary_mock,
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1248,7 +1473,7 @@ def test_migrate_attachment_future_wished_publish_and_unpublish(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1258,12 +1483,12 @@ def test_migrate_attachment_future_wished_publish_and_unpublish(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1306,10 +1531,18 @@ def test_migrate_attachment_future_wished_publish_and_unpublish(monkeypatch):
 
 # 5.2
 @freeze_time("2023-01-01T12:00:00+00:00")
-def test_migrate_attachment_future_publish_and_unpublish_approved_by_admin(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_future_publish_and_unpublish_approved_by_admin(
+    _migrate_binary_mock,
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1333,7 +1566,7 @@ def test_migrate_attachment_future_publish_and_unpublish_approved_by_admin(monke
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1343,12 +1576,12 @@ def test_migrate_attachment_future_publish_and_unpublish_approved_by_admin(monke
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1391,10 +1624,18 @@ def test_migrate_attachment_future_publish_and_unpublish_approved_by_admin(monke
 
 # 5.3
 @freeze_time("2023-02-02T12:00:00+00:00")
-def test_migrate_attachment_past_publish_and_future_unpublish(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_past_publish_and_future_unpublish(
+    _migrate_binary_mock,
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1418,7 +1659,7 @@ def test_migrate_attachment_past_publish_and_future_unpublish(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1428,12 +1669,12 @@ def test_migrate_attachment_past_publish_and_future_unpublish(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1467,10 +1708,16 @@ def test_migrate_attachment_past_publish_and_future_unpublish(monkeypatch):
 
 # 5.4
 @freeze_time("2023-04-01T12:00:00+00:00")
-def test_migrate_attachment_past_publish_and_unpublish(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_migrate_attachment_past_publish_and_unpublish(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1494,7 +1741,7 @@ def test_migrate_attachment_past_publish_and_unpublish(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1504,12 +1751,12 @@ def test_migrate_attachment_past_publish_and_unpublish(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1541,10 +1788,16 @@ def test_migrate_attachment_past_publish_and_unpublish(monkeypatch):
     )
 
 
-def test_secrecy(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_secrecy(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1569,7 +1822,7 @@ def test_secrecy(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1579,12 +1832,12 @@ def test_secrecy(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1607,10 +1860,16 @@ def test_secrecy(monkeypatch):
     assert actual_date_to_be_published is None
 
 
-def test_secrecy_with_to_be_published(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_secrecy_with_to_be_published(_migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1635,7 +1894,7 @@ def test_secrecy_with_to_be_published(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1645,12 +1904,12 @@ def test_secrecy_with_to_be_published(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     created_binary_record = create_record_mock.call_args.args[0]
-    updated_output_record = update_record_mock.call_args.args[0]
+    updated_output_record = update_record_mock.call_args.args[0].xml
 
     actual_visibility = created_binary_record.findtext("./recordInfo/visibility")
     actual_reviewed = updated_output_record.findtext(
@@ -1673,10 +1932,16 @@ def test_secrecy_with_to_be_published(monkeypatch):
     assert actual_date_to_be_published is None
 
 
-def test_skips_deleted_attachment(monkeypatch):
-    create_record_mock = _set_up_create_record_mock(monkeypatch)
-    migrate_attachment_mock = _set_up_migrate_binary_mock(monkeypatch)
-    update_record_mock = _set_up_update_record_mock(monkeypatch)
+@patch("fedora_to_cora.attachments_migrate.migrate_binary")
+def test_skips_deleted_attachment(migrate_binary_mock):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><binary><recordInfo><id>binary:12345</id></recordInfo></binary></data></record>"
+        )
+    )
+    create_record_mock = mock_cora_client.create_record
+    update_record_mock = mock_cora_client.update_record
 
     source_record = ET.fromstring("""
         <publication>
@@ -1697,7 +1962,7 @@ def test_skips_deleted_attachment(monkeypatch):
         </publication>
         """)
 
-    cora_record = ET.fromstring("""
+    cora_record = CoraRecord(ET.fromstring("""
         <record>
             <data>
                 <output> 
@@ -1707,129 +1972,10 @@ def test_skips_deleted_attachment(monkeypatch):
                 </output>
             </data>
         </record>
-        """)
+        """))
 
-    attachments_migrate(source_record, cora_record, MockContext())
+    attachments_migrate(source_record, cora_record, mock_cora_client)
 
     create_record_mock.assert_not_called()
-    migrate_attachment_mock.assert_not_called()
+    migrate_binary_mock.assert_not_called()
     update_record_mock.assert_not_called()
-
-
-def _set_up_create_record_mock(monkeypatch, fail=False):
-    if not fail:
-        create_record_mock = MagicMock(
-            return_value=CreateRecordSuccessResult(
-                record_id="binary:12345", response_data=ET.Element("response")
-            )
-        )
-    else:
-        monkeypatch.setattr(
-            "fedora_to_cora.attachments_migrate.binary_record_transform",
-            lambda _: ET.Element("binaryRecord"),
-        )
-        create_record_mock = MagicMock(
-            return_value=CreateRecordFailureResult(
-                error="Failed to create binary record"
-            )
-        )
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.create_record", create_record_mock
-    )
-    return create_record_mock
-
-
-def _set_up_download_attachment_mock(monkeypatch, fail=False):
-    download_attachment_mock = MagicMock()
-    if fail:
-        download_attachment_mock.side_effect = Exception(
-            "Failed to download attachment"
-        )
-    else:
-        download_attachment_mock.return_value = b"binary data"
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.download_attachment",
-        download_attachment_mock,
-    )
-    return download_attachment_mock
-
-
-def _set_up_upload_binary_mock(monkeypatch, fail=False):
-    upload_binary_mock = MagicMock()
-    if fail:
-        upload_binary_mock.side_effect = UploadError("Failed to upload binary")
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.upload_binary", upload_binary_mock
-    )
-    return upload_binary_mock
-
-
-def _set_up_migrate_binary_mock(monkeypatch, fail=False):
-    migrate_binary_mock = MagicMock()
-    if fail:
-        migrate_binary_mock.side_effect = Exception("Failed to migrate binary")
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.migrate_binary", migrate_binary_mock
-    )
-    return migrate_binary_mock
-
-
-def _set_up_update_record_mock(monkeypatch, fail=False):
-    update_record_mock = MagicMock(
-        return_value=UpdateRecordResult(
-            success=not fail,
-            record_id="test" if not fail else None,
-            response_data=ET.Element("data") if not fail else None,
-            error="Failed to update record" if fail else None,
-        )
-    )
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.update_record", update_record_mock
-    )
-    return update_record_mock
-
-
-def _set_up_binary_record_transform_mock(monkeypatch):
-    binary_record_transform_mock = MagicMock(return_value=ET.Element("binaryRecord"))
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.binary_record_transform",
-        binary_record_transform_mock,
-    )
-    return binary_record_transform_mock
-
-
-def _set_up_attachments_transform_mock(monkeypatch):
-
-    def _attachment_transform(
-        source_attachment,
-        validation_type,
-        binary_record_id,
-    ):
-        file_name = source_attachment.findtext("./fileName")
-        return ET.fromstring(f"""
-                <attachment repeatId=\"{file_name}\">
-                    <attachmentFile>
-                    <linkedRecordType>binary</linkedRecordType>
-                    <linkedRecordId>binary:12345</linkedRecordId>
-                    </attachmentFile>
-                    <type>fullText</type>
-                    <adminInfo>
-                        <availability>availableNow</availability>
-                    </adminInfo>
-                </attachment>
-            """)
-
-    attachment_transform_mock = MagicMock(side_effect=_attachment_transform)
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.attachment_transform",
-        attachment_transform_mock,
-    )
-    return attachment_transform_mock
-
-
-def _set_up_delete_record_mock(monkeypatch):
-    delete_record_mock = MagicMock()
-    monkeypatch.setattr(
-        "fedora_to_cora.attachments_migrate.delete_record", delete_record_mock
-    )
-    return delete_record_mock

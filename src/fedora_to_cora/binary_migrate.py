@@ -2,6 +2,7 @@ import requests
 import os
 import xml.etree.ElementTree as ET
 import logging
+from cora_python_client import CoraClient
 from requests_toolbelt.multipart.encoder import MultipartEncoder
 from cora.context import Context
 import time
@@ -13,10 +14,11 @@ def migrate_binary(
     binary_record: ET.Element,
     pid: str,
     file_name: str,
-    context: Context,
+    cora_client: CoraClient,
     *,
     fedora_url: str | None,
 ):
+    assert cora_client.auth_token is not None
     fedora_url = fedora_url if fedora_url is not None else os.environ.get("FEDORA_URL")
     if not fedora_url:
         raise ValueError("FEDORA_URL is required to migrate binaries")
@@ -49,7 +51,7 @@ def migrate_binary(
         upload_url,
         data=multipart_data,
         headers={
-            "Authtoken": context.get_auth_token(),
+            "Authtoken": cora_client.auth_token,
             "Content-Type": multipart_data.content_type,
         },
     ) as upload_response:
