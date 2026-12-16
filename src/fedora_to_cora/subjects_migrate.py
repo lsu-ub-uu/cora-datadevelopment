@@ -11,7 +11,7 @@ def subjects_migrate(
     """Migrate subjects from DiVA Classic to DiVA on Cora.
 
     Args:
-        context: The Cora context for API operations.
+        cora_client: The Cora client for API operations.
         db_user: Database user for Classic Cora.
         db_password: Database password for Classic Cora.
         domain: Domain to migrate subjects for.

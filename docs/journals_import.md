@@ -33,13 +33,13 @@ pip install .
 ## Running the script (dry run)
 
 ```bash
-journals-import --xml-path path/to/journals.xml --system mig
+journals-import --xml-path path/to/journals.xml --cora-url https://mig.diva-portal.org
 ```
 
 ## Running the script and create records in Cora
 
 ```bash
-journals-import --xml-path path/to/journals.xml --system mig --apply
+journals-import --xml-path path/to/journals.xml --cora-url https://mig.diva-portal.org --apply
 ```
 
 ## Show script help, with all available parameters

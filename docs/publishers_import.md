@@ -32,13 +32,13 @@ pip install .
 ## Running the script (dry run)
 
 ```bash
-publishers-import --xml-path path/to/publishers.xml --system mig
+publishers-import --xml-path path/to/publishers.xml --cora-url https://mig.diva-portal.org
 ```
 
 ## Running the script and create records in Cora
 
 ```bash
-publishers-import --xml-path path/to/publishers.xml --system mig --apply
+publishers-import --xml-path path/to/publishers.xml --cora-url https://mig.diva-portal.org --apply
 ```
 
 ## Show script help, with all available parameters

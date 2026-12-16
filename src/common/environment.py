@@ -8,7 +8,6 @@ def load_environment() -> dict[str, str | int | None]:
 
     return {
         "cora_url": os.getenv("CORA_URL"),
-        "system": os.getenv("CORA_SYSTEM", "minikube"),
         "login_id": os.getenv("CORA_LOGIN_ID", "divaAdmin@cora.epc.ub.uu.se"),
         "app_token": os.getenv("CORA_APP_TOKEN"),
         "workers": int(os.getenv("CORA_WORKERS", "16")),

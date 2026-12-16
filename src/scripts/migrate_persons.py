@@ -53,7 +53,7 @@ def main() -> None:
     print(f"Unique persons: {summary.unique_persons}")
     if summary.initialization_error is not None:
         print(
-            f"Failed to initialize Cora context: {summary.initialization_error}",
+            f"Failed to initialize Cora client: {summary.initialization_error}",
             file=sys.stderr,
         )
         raise SystemExit(1)

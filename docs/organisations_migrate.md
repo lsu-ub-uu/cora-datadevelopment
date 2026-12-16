@@ -19,13 +19,13 @@ pip install .
 To migrate organisations from all domains:
 
 ```bash
-organisations-migrate --system minikube
+organisations-migrate --cora-url http://192.168.49.2:30982
 ```
 
 To migrate organisations only for a specific domain, supply the optional `--domain` argument:
 
 ```bash
-organisations-migrate --system minikube --domain someDomain
+organisations-migrate --cora-url http://192.168.49.2:30982 --domain someDomain
 ```
 
 ## Show script help, with all available parameters

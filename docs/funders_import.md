@@ -35,13 +35,13 @@ pip install .
 ## Running the script (dry run)
 
 ```bash
-funders-import --xml-path path/to/funders.xml --system mig
+funders-import --xml-path path/to/funders.xml --cora-url https://mig.diva-portal.org
 ```
 
 ## Running the script and create records in Cora
 
 ```bash
-funders-import --xml-path path/to/funders.xml --system mig --apply
+funders-import --xml-path path/to/funders.xml --cora-url https://mig.diva-portal.org --apply
 ```
 
 ## Show script help, with all available parameters

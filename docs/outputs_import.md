@@ -18,13 +18,13 @@ pip install .
 ## Running the script (dry run)
 
 ```bash
-outputs-import --xml-dir path/to/outputs --system mig
+outputs-import --xml-dir path/to/outputs --cora-url https://mig.diva-portal.org
 ```
 
 ## Running the script and create records in Cora
 
 ```bash
-outputs-import --xml-dir path/to/outputs --system mig --apply
+outputs-import --xml-dir path/to/outputs --cora-url https://mig.diva-portal.org --apply
 ```
 
 ## Old records before outputs
@@ -49,12 +49,12 @@ but still resolve and validate these links against records already in Cora.
 ## Migrate persons before outputs
 
 ```bash
-outputs-import --xml-dir path/to/outputs --system mig --apply --persons
+outputs-import --xml-dir path/to/outputs --cora-url https://mig.diva-portal.org --apply --persons
 ```
 
 `--persons` requires `--apply`. It first migrates unique persons referenced in all
-XML files directly inside `--xml-dir`, using the same system, login, app token,
-and Cora URL settings as the output import. `--processes` controls the number of
+XML files directly inside `--xml-dir`, using the same Cora URL, login ID, and app
+token settings as the output import. `--processes` controls the number of
 person migration threads as well as output import processes.
 
 Person migration scans the entire directory even when `--limit` or `--pids`

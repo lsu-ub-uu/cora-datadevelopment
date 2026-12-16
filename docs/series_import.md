@@ -46,13 +46,13 @@ pip install .
 ## Running the script (dry run)
 
 ```bash
-series-import --xml-path path/to/series.xml --system mig
+series-import --xml-path path/to/series.xml --cora-url https://mig.diva-portal.org
 ```
 
 ## Running the script and create records in Cora
 
 ```bash
-series-import --xml-path path/to/series.xml --system mig --apply
+series-import --xml-path path/to/series.xml --cora-url https://mig.diva-portal.org --apply
 ```
 
 ## Show script help, with all available parameters

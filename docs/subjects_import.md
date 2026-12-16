@@ -38,13 +38,13 @@ pip install .
 ## Running the script (dry run)
 
 ```bash
-subjects-import --xml-path path/to/subjects.xml --system mig
+subjects-import --xml-path path/to/subjects.xml --cora-url https://mig.diva-portal.org
 ```
 
 ## Running the script and create records in Cora
 
 ```bash
-subjects-import --xml-path path/to/subjects.xml --system mig --apply
+subjects-import --xml-path path/to/subjects.xml --cora-url https://mig.diva-portal.org --apply
 ```
 
 ## Show script help, with all available parameters

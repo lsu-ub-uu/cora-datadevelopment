@@ -16,7 +16,7 @@ pip install .
 ## Running the script
 
 ```bash
-diva-migrate --domain someDomain --system minikube
+diva-migrate --domain someDomain --cora-url http://192.168.49.2:30982
 ```
 
 ## Migrating common data
@@ -24,7 +24,7 @@ diva-migrate --domain someDomain --system minikube
 Common data (publishers, funders, journals) is shared across domains and is skipped by default. Include it with `--include-common-data`:
 
 ```bash
-diva-migrate --domain someDomain --system minikube --include-common-data
+diva-migrate --domain someDomain --cora-url http://192.168.49.2:30982 --include-common-data
 ```
 
 ## Migrating specific record types
@@ -32,7 +32,7 @@ diva-migrate --domain someDomain --system minikube --include-common-data
 By default all record types are migrated. Restrict the migration to specific types with `--record-types`, a comma-separated list from: `publishers`, `funders`, `journals`, `organisations`, `subjects`, `series`, `programmes`, `courses`.
 
 ```bash
-diva-migrate --domain someDomain --system minikube --record-types organisations,subjects
+diva-migrate --domain someDomain --cora-url http://192.168.49.2:30982 --record-types organisations,subjects
 ```
 
 ## Show script help, with all available parameters

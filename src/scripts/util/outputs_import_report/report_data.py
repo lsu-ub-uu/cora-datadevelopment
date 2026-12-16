@@ -78,7 +78,7 @@ def generate_person_report_data(
     if summary.initialization_error is not None:
         errors.append(
             (
-                f"Failed to initialize Cora context: {summary.initialization_error}",
+                f"Failed to initialize Cora client: {summary.initialization_error}",
                 "1",
                 "",
             )

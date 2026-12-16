@@ -53,9 +53,10 @@ once. It prints XML and created/skipped/failed person counts, continues after
 individual failures, and exits nonzero if any file or person fails.
 
 Set `AUTHORITY_SERVICE_URL` to the Classic authority service base URL and configure
-Cora credentials as described below. `--system`, `--login-id`, `--app-token`, and
-`--cora-url` override Cora configuration; `--workers` overrides `CORA_WORKERS` (default
-16). Migrate organisations first, since persons can reference them.
+Cora credentials as described below. `--cora-url`, `--login-id`, `--app-token`, and
+`--workers` override their corresponding environment configuration. The worker
+count defaults to 16. Migrate organisations first, since persons can reference
+them.
 
 ### Common record type scripts
 
@@ -106,7 +107,6 @@ Edit `.env` with your values:
 
 ```env
 CORA_URL=https://next.diva-portal.org
-CORA_SYSTEM=preview
 CORA_LOGIN_ID=divaAdmin@cora.epc.ub.uu.se
 CORA_APP_TOKEN=your-token-here
 CORA_WORKERS=16
@@ -121,11 +121,11 @@ DB_USER=your-db-user
 DB_PASSWORD=your-db-password
 ```
 
-`CORA_URL` is optional. When set, it is used to build the record and login URLs and
-overrides the endpoint selected by `--system` or `CORA_SYSTEM`.
+`CORA_URL` identifies the Cora deployment root and is used to derive the REST and
+login URLs.
 
-Other values set in `.env` can be overridden by passing the corresponding CLI argument
-(e.g. `--system production`).
+Other values set in `.env` can be overridden by passing the corresponding CLI
+argument, for example `--workers 8`.
 
 ## Docker
 

@@ -37,13 +37,13 @@ pip install .
 ## Running the script (dry run)
 
 ```bash
-courses-import --xml-path path/to/courses.xml --system mig
+courses-import --xml-path path/to/courses.xml --cora-url https://mig.diva-portal.org
 ```
 
 ## Running the script and create records in Cora
 
 ```bash
-courses-import --xml-path path/to/courses.xml --system mig --apply
+courses-import --xml-path path/to/courses.xml --cora-url https://mig.diva-portal.org --apply
 ```
 
 ## Show script help, with all available parameters
