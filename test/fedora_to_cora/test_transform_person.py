@@ -1,12 +1,12 @@
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 import json
 import xml.etree.ElementTree as ET
-import requests
+from cora_python_client import CoraClient, CoraNotFoundError, CoraRecord, CoraRecordList
+from cora.get_cora_id_by_old_id import _cache
 from fedora_to_cora.transform_person import (
     transform_person,
 )
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 
 
 def test_transform_minimal_person():
@@ -22,7 +22,8 @@ def test_transform_minimal_person():
             }
         }""")
 
-    transformed_person = transform_person(minimal_old_person, MockContext())
+    mock_cora_client = Mock(CoraClient)
+    transformed_person = transform_person(minimal_old_person, mock_cora_client)
 
     assert_equal_for_xml_and_xml_string(
         transformed_person,
@@ -64,7 +65,8 @@ def test_transform_person_with_only_swe_biography():
             }
         }""")
 
-    transformed_person = transform_person(minimal_old_person, MockContext())
+    mock_cora_client = Mock(CoraClient)
+    transformed_person = transform_person(minimal_old_person, mock_cora_client)
 
     assert_equal_for_xml_and_xml_string(
         transformed_person,
@@ -117,7 +119,8 @@ def test_transform_person_ignores_identifier_without_value():
             }
         }""")
 
-    transformed_person = transform_person(minimal_old_person, MockContext())
+    mock_cora_client = Mock(CoraClient)
+    transformed_person = transform_person(minimal_old_person, mock_cora_client)
 
     assert_equal_for_xml_and_xml_string(
         transformed_person,
@@ -166,7 +169,8 @@ def test_transform_person_replaces_lowercase_x_in_orcid():
             }
         }""")
 
-    transformed_person = transform_person(minimal_old_person, MockContext())
+    mock_cora_client = Mock(CoraClient)
+    transformed_person = transform_person(minimal_old_person, mock_cora_client)
 
     assert_equal_for_xml_and_xml_string(
         transformed_person,
@@ -193,11 +197,24 @@ def test_transform_person_replaces_lowercase_x_in_orcid():
     )
 
 
-@patch("fedora_to_cora.transform_person.get_cora_id_by_old_id")
-@patch("fedora_to_cora.transform_person.get_record")
-def test_transform_maximal_person(mock_get_record, mock_get_cora_id_by_old_id):
+def test_transform_maximal_person():
+    _cache.clear()
+    mock_cora_client = Mock(CoraClient)
 
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, **kwargs: "cora-" + old_id
+    def search_records(*, search_id, search_data):
+        old_id = search_data.findtext(".//oldIdSearchTerm")
+        organisation_record = CoraRecord(ET.fromstring(f"""
+            <record>
+                <data>
+                    <organisation>
+                        <recordInfo><id>cora-{old_id}</id></recordInfo>
+                    </organisation>
+                </data>
+            </record>
+        """))
+        return CoraRecordList([organisation_record])
+
+    mock_cora_client.search_records.side_effect = search_records
 
     maximal_old_person = json.loads("""{
   "authorityPerson": {
@@ -548,7 +565,7 @@ def test_transform_maximal_person(mock_get_record, mock_get_cora_id_by_old_id):
   }
 }""")
 
-    transformed_person = transform_person(maximal_old_person, MockContext())
+    transformed_person = transform_person(maximal_old_person, mock_cora_client)
 
     assert_equal_for_xml_and_xml_string(
         transformed_person,
@@ -701,9 +718,8 @@ def test_transform_maximal_person(mock_get_record, mock_get_cora_id_by_old_id):
     )
 
 
-@patch("fedora_to_cora.transform_person.get_record")
-def test_transform_person_with_local_identifier(get_record_mock):
-    mock_permission_unit = ET.fromstring("""
+def test_transform_person_with_local_identifier():
+    mock_permission_unit = CoraRecord(ET.fromstring("""
           <record>
             <data>
               <permissionUnit>
@@ -712,16 +728,15 @@ def test_transform_person_with_local_identifier(get_record_mock):
                 </recordInfo>
               </permissionUnit>
             </data>
-          </record>""")
+          </record>"""))
 
-    def get_record_side_effect(context, record_type, record_id):
-        if record_type == "permissionUnit" and record_id == "uu":
-            return mock_permission_unit
-        response = requests.Response()
-        response.status_code = 404
-        raise requests.HTTPError("404 Not Found", response=response)
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.side_effect = lambda *, record_type, record_id: (
+        mock_permission_unit
+        if record_type == "permissionUnit" and record_id == "uu"
+        else (_ for _ in ()).throw(CoraNotFoundError(404, "Not Found"))
+    )
 
-    get_record_mock.side_effect = get_record_side_effect
     old_person = {
         "authorityPerson": {
             "defaultName": {
@@ -736,7 +751,7 @@ def test_transform_person_with_local_identifier(get_record_mock):
         }
     }
 
-    transformed_person = transform_person(old_person, MockContext())
+    transformed_person = transform_person(old_person, mock_cora_client)
 
     assert_equal_for_xml_and_xml_string(
         transformed_person,
@@ -771,29 +786,10 @@ def test_transform_person_with_local_identifier(get_record_mock):
     )
 
 
-@patch("fedora_to_cora.transform_person.get_record")
-def test_transform_person_ignores_local_identifier_when_permission_unit_not_found(
-    get_record_mock,
-):
-    mock_permission_unit = ET.fromstring("""
-          <record>
-            <data>
-              <permissionUnit>
-                <recordInfo>
-                  <id>uu</id>
-                </recordInfo>
-              </permissionUnit>
-            </data>
-          </record>""")
+def test_transform_person_ignores_local_identifier_when_permission_unit_not_found():
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.side_effect = CoraNotFoundError(404, "Not Found")
 
-    def get_record_side_effect(context, record_type, record_id):
-        if record_type == "permissionUnit" and record_id == "uu":
-            return mock_permission_unit
-        response = requests.Response()
-        response.status_code = 404
-        raise requests.HTTPError("404 Not Found", response=response)
-
-    get_record_mock.side_effect = get_record_side_effect
     old_person = {
         "authorityPerson": {
             "defaultName": {
@@ -808,7 +804,7 @@ def test_transform_person_ignores_local_identifier_when_permission_unit_not_foun
         }
     }
 
-    transformed_person = transform_person(old_person, MockContext())
+    transformed_person = transform_person(old_person, mock_cora_client)
 
     assert_equal_for_xml_and_xml_string(
         transformed_person,
@@ -836,8 +832,10 @@ def test_transform_person_ignores_local_identifier_when_permission_unit_not_foun
     )
 
 
-@patch("fedora_to_cora.transform_person.get_record")
-def test_transform_person_numbers_identifiers_per_type(mock_get_record):
+def test_transform_person_numbers_identifiers_per_type():
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.side_effect = CoraNotFoundError(404, "Not Found")
+
     old_person = {
         "authorityPerson": {
             "defaultName": {
@@ -859,7 +857,7 @@ def test_transform_person_numbers_identifiers_per_type(mock_get_record):
         }
     }
 
-    transformed_person = transform_person(old_person, MockContext())
+    transformed_person = transform_person(old_person, mock_cora_client)
 
     identifiers = transformed_person.findall("nameIdentifier")
     assert [

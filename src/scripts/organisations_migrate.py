@@ -1,7 +1,6 @@
 from common.arg_parser import create_argument_parser, common_arguments
 from common.environment import load_environment
 from common.logging_config import configure_logging
-from cora.context import CoraContext
 from cora_to_cora.organisations_migrate import organisations_migrate
 from cora_python_client import CoraClient
 

@@ -150,7 +150,6 @@ $$$$$$$/  $$/     $/     $$/   $$/       $$/      $$/ $$/  $$$$$$$ |$$/       $$
                 )
             outputs_import(
                 xml_dir=args.xml_dir,
-                system=args.system,
                 login_id=args.login_id,
                 app_token=args.app_token,
                 processes=args.workers,

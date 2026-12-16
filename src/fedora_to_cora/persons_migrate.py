@@ -9,7 +9,6 @@ from cora_python_client import CoraClient
 
 from common.common_data import read_source_xml
 from common.threads import run_with_threads
-from cora.context import Context, CoraContext
 from fedora_to_cora.person_migrate import MigratePersonResult, migrate_person
 
 logger = logging.getLogger(__name__)

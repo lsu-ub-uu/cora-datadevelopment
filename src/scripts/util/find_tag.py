@@ -28,7 +28,7 @@ def main():
             tags_found = record.findall(path)
             for tag in tags_found:
                 tag_path = _get_element_path(tag, record, parent_map)
-                pid = record.findtext('pid')
+                pid = record.findtext("pid")
                 if len(tag) > 0:
                     match_count += 1
                     if len(non_empty_examples) < 3:
@@ -42,7 +42,9 @@ def main():
                     match_count += 1
                     if len(non_empty_examples) < 3:
                         non_empty_examples.append(pid)
-                    msg = f"[{pid}] Found match at path {tag_path} with text: {tag.text}"
+                    msg = (
+                        f"[{pid}] Found match at path {tag_path} with text: {tag.text}"
+                    )
                     print(msg)
                     logging.info(msg)
                 elif _is_empty_tag(tag):

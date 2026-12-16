@@ -24,7 +24,7 @@ def init_utils(ctx):
 
 @pytest.fixture(autouse=True)
 def reset_global_data():
-    common_utils._ctx = None
+    common_utils._client = None
     common_utils._type_prefix = "__test_prefix_"
     common_utils._record_type = ""
     common_utils._black_list = []
@@ -41,7 +41,12 @@ class MockResponse:
 
 
 @pytest.fixture(autouse=True)
-def mock_requests(monkeypatch, sample_xml, validation_type_search_result_xml, presentation_search_result_xml):
+def mock_requests(
+    monkeypatch,
+    sample_xml,
+    validation_type_search_result_xml,
+    presentation_search_result_xml,
+):
     def fake_get(url, *args, **kwargs):
         if "validationTypeSearch" in url:
             return MockResponse(validation_type_search_result_xml, 200)
@@ -130,7 +135,8 @@ def validation_type_search_result_xml():
 @pytest.fixture
 def sample_text():
     return ET.fromstring(
-        """<text><recordInfo><validationType><linkedRecordType>validationType</linkedRecordType><linkedRecordId>divaText</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/validationType/divaText</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></validationType><dataDivider><linkedRecordType>system</linkedRecordType><linkedRecordId>diva</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/system/diva</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></dataDivider><id>dataQualityCollectionVarDefText</id><type><linkedRecordType>recordType</linkedRecordType><linkedRecordId>text</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/recordType/text</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></type><createdBy><linkedRecordType>user</linkedRecordType><linkedRecordId>161616</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/user/161616</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></createdBy><tsCreated>2025-10-16T12:13:52.899295Z</tsCreated><updated repeatId="0"><tsUpdated>2025-10-29T09:37:38.534791Z</tsUpdated><updatedBy><linkedRecordType>user</linkedRecordType><linkedRecordId>161616</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/user/161616</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></updatedBy></updated></recordInfo><textPart lang="sv" type="default"><text>svensk text</text></textPart><textPart lang="en" type="alternative"><text>engelsk text</text></textPart><textPart lang="no" type="alternative"><text>norsk text</text></textPart></text>""")
+        """<text><recordInfo><validationType><linkedRecordType>validationType</linkedRecordType><linkedRecordId>divaText</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/validationType/divaText</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></validationType><dataDivider><linkedRecordType>system</linkedRecordType><linkedRecordId>diva</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/system/diva</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></dataDivider><id>dataQualityCollectionVarDefText</id><type><linkedRecordType>recordType</linkedRecordType><linkedRecordId>text</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/recordType/text</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></type><createdBy><linkedRecordType>user</linkedRecordType><linkedRecordId>161616</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/user/161616</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></createdBy><tsCreated>2025-10-16T12:13:52.899295Z</tsCreated><updated repeatId="0"><tsUpdated>2025-10-29T09:37:38.534791Z</tsUpdated><updatedBy><linkedRecordType>user</linkedRecordType><linkedRecordId>161616</linkedRecordId><actionLinks><read><requestMethod>GET</requestMethod><rel>read</rel><url>http://192.168.49.2:30982/rest/record/user/161616</url><accept>application/vnd.cora.record+xml</accept></read></actionLinks></updatedBy></updated></recordInfo><textPart lang="sv" type="default"><text>svensk text</text></textPart><textPart lang="en" type="alternative"><text>engelsk text</text></textPart><textPart lang="no" type="alternative"><text>norsk text</text></textPart></text>"""
+    )
 
 
 @pytest.fixture(scope="function")
@@ -309,13 +315,23 @@ def sample_xml():
 @pytest.fixture(scope="function")
 def record_node(sample_xml):
     root = ET.fromstring(sample_xml)
-    return common_utils.RecordNode("divaTextNewGroup", "validationType", "http://HOSTURL/record/divaTextNewGroup", root)
+    return common_utils.RecordNode(
+        "divaTextNewGroup",
+        "validationType",
+        "http://HOSTURL/record/divaTextNewGroup",
+        root,
+    )
 
 
 @pytest.fixture(scope="function")
 def another_record_node(sample_xml):
     root = ET.fromstring(sample_xml)
-    return common_utils.RecordNode("someOtherGroup", "metadata", "http://HOSTURL/record/metadata/someOtherGroup", root)
+    return common_utils.RecordNode(
+        "someOtherGroup",
+        "metadata",
+        "http://HOSTURL/record/metadata/someOtherGroup",
+        root,
+    )
 
 
 @pytest.fixture()
