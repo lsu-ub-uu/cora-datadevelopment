@@ -10,11 +10,8 @@ from cora_python_client import (
     CoraConflictError,
 )
 from fedora_to_cora.output_migration_result import OutputMigrationResult
-from cora.delete import delete_record
 from fedora_to_cora.attachments_migrate import attachments_migrate
 from fedora_to_cora.output_transform import transform_to_cora_output
-from cora.validate import validate_record
-from cora.create import create_record, is_success_result, CreateRecordFailureResult
 from fedora_to_cora.transform.transform_output_to_classic_quality import (
     transform_output_to_classic_quality,
 )
@@ -80,6 +77,7 @@ def output_migrate(
             created_record = cora_client.create_record(
                 cora_output, record_type="diva-output"
             )
+            cora_id = created_record.id
         except Exception as e:
             return OutputMigrationResult(
                 pid,

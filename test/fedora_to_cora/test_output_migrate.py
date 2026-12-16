@@ -1,14 +1,18 @@
 import xml.etree.ElementTree as ET
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import pytest
 from common.test_helper import assert_equal_for_xml_and_xml_string
 from common.xml_validate import XMLValidationError
-from cora.create import CreateRecordFailureResult, CreateRecordSuccessResult
-from cora.update import UpdateRecordResult
+from cora_python_client import (
+    CoraClient,
+    CoraConflictError,
+    CoraError,
+    CoraRecord,
+    CoraValidationError,
+)
 from fedora_to_cora.output_migrate import (
     output_migrate,
 )
-from cora.context import MockContext
 from fedora_to_cora.output_migration_result import OutputRelation
 
 
@@ -16,9 +20,9 @@ from fedora_to_cora.output_migration_result import OutputRelation
 def test_old_record_link_exists_before_validation_and_creation(
     monkeypatch, classic_quality
 ):
-    from unittest.mock import Mock
     from fedora_to_cora import output_migrate as module
 
+    mock_cora_client = Mock(CoraClient)
     source_record = ET.fromstring("<publication><pid>diva2:123</pid></publication>")
     transformed = ET.fromstring("""
         <output><recordInfo>
@@ -30,43 +34,44 @@ def test_old_record_link_exists_before_validation_and_creation(
     monkeypatch.setattr(
         module, "transform_to_cora_output", Mock(return_value=transformed)
     )
-    validate = Mock(
-        return_value=(not classic_quality, ["Invalid field"] if classic_quality else [])
+    if classic_quality:
+        mock_cora_client.validate_record.side_effect = [
+            CoraValidationError(["Invalid field"]),
+            None,
+        ]
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>output:123</id></recordInfo></output></data></record>"
+        )
     )
-    monkeypatch.setattr(module, "validate_record", validate)
-    create = Mock(return_value=CreateRecordSuccessResult("output:123", transformed))
-    monkeypatch.setattr(module, "create_record", create)
     old_migrate = Mock(side_effect=AssertionError("Must not create old records"))
     monkeypatch.setattr(
         "fedora_to_cora.migrate_old_record.old_record_migrate", old_migrate
     )
-    update = Mock(side_effect=AssertionError("Must not update output for oldRecord"))
-    monkeypatch.setattr("cora.update.update_record", update)
-
-    result = output_migrate(source_record, MockContext(), apply=True)
+    result = output_migrate(source_record, mock_cora_client, apply=True)
 
     assert result.status == ("CLASSIC_QUALITY" if classic_quality else "SUCCESS")
     assert (
-        validate.call_args.args[0].findtext("recordInfo/oldRecord/linkedRecordId")
+        mock_cora_client.validate_record.call_args_list[0]
+        .args[0]
+        .findtext("recordInfo/oldRecord/linkedRecordId")
         == "existing-old-record"
     )
     assert (
-        create.call_args.args[0].findtext("recordInfo/oldRecord/linkedRecordId")
+        mock_cora_client.create_record.call_args.args[0].findtext(
+            "recordInfo/oldRecord/linkedRecordId"
+        )
         == "existing-old-record"
     )
-    assert create.call_args.kwargs["record_type"] == "diva-output"
+    assert mock_cora_client.create_record.call_args.kwargs["record_type"] == "diva-output"
     old_migrate.assert_not_called()
-    update.assert_not_called()
+    mock_cora_client.update_record.assert_not_called()
 
 
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.validate_xml")
-def test_migrate_with_apply_false(
-    mock_validate_xml, mock_create, mock_validate, mock_transform
-):
-    mock_context = MockContext()
+def test_migrate_with_apply_false(mock_validate_xml, mock_transform):
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -84,49 +89,33 @@ def test_migrate_with_apply_false(
         """)
 
     mock_transform.return_value = mock_cora_output
-    mock_validate.return_value = (True, [])
 
-    result = output_migrate(source_record, mock_context, apply=False)
+    result = output_migrate(source_record, mock_cora_client, apply=False)
 
     assert result.status == "SUCCESS"
     assert result.cora_id is None
     assert result.relations == []
     assert result.errors is None
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
-    mock_create.assert_not_called()
+    mock_cora_client.create_record.assert_not_called()
 
 
-@patch(
-    "cora.update.update_record",
-    return_value=UpdateRecordResult(success=True),
-)
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.attachments_migrate")
 @patch("fedora_to_cora.output_migrate.validate_xml")
-@patch(
-    "fedora_to_cora.migrate_old_record.old_record_migrate",
-    return_value=(True, None, "old-record-id"),
-)
 def test_success_migrate_with_apply_true_and_with_binaries_true(
-    mock_old_record_migrate,
     mock_validate_xml,
     mock_attachments_migrate,
-    mock_create_record,
-    mock_validate_record,
     mock_transform,
-    mock_update_record,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -144,67 +133,52 @@ def test_success_migrate_with_apply_true_and_with_binaries_true(
 
     mock_transform.return_value = mock_cora_output
 
-    mock_validate_record.return_value = (True, [])
-
-    mock_created_record = ET.fromstring("<record><recordInfo /></record>")
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_created_record = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
+    mock_cora_client.create_record.return_value = mock_created_record
 
     mock_attachments_migrate.return_value = (True, [])
 
-    result = output_migrate(source_record, mock_context, apply=True, with_binaries=True)
+    result = output_migrate(
+        source_record, mock_cora_client, apply=True, with_binaries=True
+    )
 
     assert result.status == "SUCCESS"
     assert result.cora_id == "123"
     assert result.errors is None
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate_record.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
-    mock_create_record.assert_called_once_with(
+    mock_cora_client.create_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
     mock_attachments_migrate.assert_called_once_with(
-        source_record, mock_created_record, mock_context, fedora_url=""
+        source_record, mock_created_record, mock_cora_client, fedora_url=""
     )
-    mock_update_record.assert_not_called()
-    mock_old_record_migrate.assert_not_called()
+    mock_cora_client.update_record.assert_not_called()
 
 
-@patch(
-    "cora.update.update_record",
-    return_value=UpdateRecordResult(success=True),
-)
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.attachments_migrate")
 @patch("fedora_to_cora.output_migrate.validate_xml")
 @patch("fedora_to_cora.output_migrate.create_relations")
-@patch(
-    "fedora_to_cora.migrate_old_record.old_record_migrate",
-    return_value=(True, None, "old-record-id"),
-)
 def test_success_migrate_with_apply_true_and_with_binaries_true_with_relations(
-    mock_old_record_migrate,
     mock_create_relations,
     mock_validate_xml,
     mock_attachments_migrate,
-    mock_create_record,
-    mock_validate_record,
     mock_transform,
-    mock_update_record,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -221,21 +195,22 @@ def test_success_migrate_with_apply_true_and_with_binaries_true_with_relations(
         """)
 
     mock_transform.return_value = mock_cora_output
-
-    mock_validate_record.return_value = (True, [])
 
     mock_relations = [OutputRelation(type="constituent", pid="someOtherPid")]
 
     mock_create_relations.return_value = mock_relations
 
-    mock_created_record = ET.fromstring("<record><recordInfo /></record>")
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
 
     mock_attachments_migrate.return_value = (True, [])
 
-    result = output_migrate(source_record, mock_context, apply=True, with_binaries=True)
+    result = output_migrate(
+        source_record, mock_cora_client, apply=True, with_binaries=True
+    )
 
     assert result.status == "SUCCESS"
     assert result.cora_id == "123"
@@ -243,29 +218,15 @@ def test_success_migrate_with_apply_true_and_with_binaries_true_with_relations(
     assert result.errors is None
 
 
-@patch(
-    "cora.update.update_record",
-    return_value=UpdateRecordResult(success=True),
-)
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.attachments_migrate")
 @patch("fedora_to_cora.output_migrate.validate_xml")
-@patch(
-    "fedora_to_cora.migrate_old_record.old_record_migrate",
-    return_value=(True, None, "old-record-id"),
-)
 def test_success_migrate_with_apply_true_and_with_binaries_false(
-    mock_old_record_migrate,
     mock_validate_xml,
     mock_attachments_migrate,
-    mock_create_record,
-    mock_validate_record,
     mock_transform,
-    mock_update_record,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -283,17 +244,16 @@ def test_success_migrate_with_apply_true_and_with_binaries_false(
 
     mock_transform.return_value = mock_cora_output
 
-    mock_validate_record.return_value = (True, [])
-
-    mock_created_record = ET.fromstring("<record><recordInfo /></record>")
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
 
     mock_attachments_migrate.return_value = (True, [])
 
     result = output_migrate(
-        source_record, mock_context, apply=True, with_binaries=False
+        source_record, mock_cora_client, apply=True, with_binaries=False
     )
 
     assert result.status == "SUCCESS"
@@ -301,48 +261,32 @@ def test_success_migrate_with_apply_true_and_with_binaries_false(
     assert result.relations == []
     assert result.errors is None
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate_record.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
-    mock_create_record.assert_called_once_with(
+    mock_cora_client.create_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
     mock_attachments_migrate.assert_not_called()
 
 
-@patch(
-    "cora.update.update_record",
-    return_value=UpdateRecordResult(success=True),
-)
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.attachments_migrate")
 @patch("fedora_to_cora.output_migrate.validate_xml")
 @patch("fedora_to_cora.output_migrate.create_relations")
-@patch(
-    "fedora_to_cora.migrate_old_record.old_record_migrate",
-    return_value=(True, None, "old-record-id"),
-)
 def test_success_migrate_with_apply_true_and_with_binaries_false_with_relations(
-    mock_old_record_migrate,
     mock_create_relations,
     mock_validate_xml,
     mock_attachments_migrate,
-    mock_create_record,
-    mock_validate_record,
     mock_transform,
-    mock_update_record,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -360,20 +304,19 @@ def test_success_migrate_with_apply_true_and_with_binaries_false_with_relations(
 
     mock_transform.return_value = mock_cora_output
 
-    mock_validate_record.return_value = (True, [])
-
     mock_relations = [OutputRelation(type="constituent", pid="diva2:12345")]
     mock_create_relations.return_value = mock_relations
 
-    mock_created_record = ET.fromstring("<record><recordInfo /></record>")
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
 
     mock_attachments_migrate.return_value = (True, [])
 
     result = output_migrate(
-        source_record, mock_context, apply=True, with_binaries=False
+        source_record, mock_cora_client, apply=True, with_binaries=False
     )
 
     assert result.status == "SUCCESS"
@@ -382,31 +325,15 @@ def test_success_migrate_with_apply_true_and_with_binaries_false_with_relations(
     assert result.errors is None
 
 
-@patch(
-    "cora.update.update_record",
-    return_value=UpdateRecordResult(success=True),
-)
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.attachments_migrate")
-@patch("fedora_to_cora.output_migrate.delete_record")
 @patch("fedora_to_cora.output_migrate.validate_xml")
-@patch(
-    "fedora_to_cora.migrate_old_record.old_record_migrate",
-    return_value=(True, None, "old-record-id"),
-)
 def test_rollback_when_failed_to_migrate_attachment(
-    mock_old_record_migrate,
     mock_validate_xml,
-    mock_delete_record,
     mock_attachments_migrate,
-    mock_create,
-    mock_validate,
     mock_transform,
-    mock_update_record,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -423,64 +350,55 @@ def test_rollback_when_failed_to_migrate_attachment(
         """)
 
     mock_transform.return_value = mock_cora_output
-    mock_validate.return_value = (True, [])
 
-    mock_created_record = ET.fromstring("<record><recordInfo /></record>")
-    mock_create.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_created_record = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
+    mock_cora_client.create_record.return_value = mock_created_record
 
     mock_attachments_migrate.return_value = (False, ["Failed to upload file"])
 
-    result = output_migrate(source_record, mock_context, apply=True, with_binaries=True)
+    result = output_migrate(
+        source_record, mock_cora_client, apply=True, with_binaries=True
+    )
 
     assert result.status == "FAILED"
     assert result.cora_id == None
     assert result.relations == []
     assert result.errors == ["Failed to upload file"]
-    mock_delete_record.assert_called_once_with(mock_created_record, mock_context)
+    mock_cora_client.delete_record.assert_called_once_with(mock_created_record)
 
 
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.validate_xml")
-@patch(
-    "fedora_to_cora.migrate_old_record.old_record_migrate",
-    return_value=(False, ["old record create failed"], None),
-)
 def test_output_migration_does_not_create_old_records(
-    mock_old_record_migrate,
     mock_validate_xml,
-    mock_create_record,
-    mock_validate_record,
     mock_transform,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
     source_record = ET.fromstring("<publication><pid>diva2:12345</pid></publication>")
     mock_transform.return_value = ET.Element("record")
-    mock_validate_record.return_value = (True, [])
-    created_record = ET.Element("record")
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=created_record
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
 
-    result = output_migrate(source_record, mock_context, apply=True)
+    result = output_migrate(source_record, mock_cora_client, apply=True)
 
     assert result.status == "SUCCESS"
     assert result.errors is None
-    mock_old_record_migrate.assert_not_called()
 
 
-@patch("fedora_to_cora.output_migrate.validate_record")
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
 def test_migrate_with_classic_quality_apply_false(
-    mock_validate_xml, mock_pretty_print, mock_create, mock_transform, mock_validate
+    mock_validate_xml, mock_pretty_print, mock_transform
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -508,24 +426,27 @@ def test_migrate_with_classic_quality_apply_false(
     mock_transform.return_value = mock_cora_output
 
     expected_errors = ["Missing required field", "Invalid format"]
-    mock_validate.side_effect = [(False, expected_errors), (True, [])]
+    mock_cora_client.validate_record.side_effect = [
+        CoraValidationError(expected_errors),
+        None,
+    ]
     mock_pretty_print.return_value = "pretty printed xml"
 
-    result = output_migrate(source_record, mock_context, apply=False)
+    result = output_migrate(source_record, mock_cora_client, apply=False)
 
     assert result.status == "CLASSIC_QUALITY"
     assert result.errors == expected_errors
     assert result.cora_id == None
     assert result.relations == []
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    assert mock_validate.call_count == 2
+    assert mock_cora_client.validate_record.call_count == 2
 
-    assert mock_create.call_count == 0
+    mock_cora_client.create_record.assert_not_called()
 
     # Assert classic quality record was validated
-    validated_output = mock_validate.call_args_list[1][0][0]
+    validated_output = mock_cora_client.validate_record.call_args_list[1].args[0]
     assert_equal_for_xml_and_xml_string(
         validated_output,
         """
@@ -546,15 +467,13 @@ def test_migrate_with_classic_quality_apply_false(
     )
 
 
-@patch("fedora_to_cora.output_migrate.validate_record")
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
 def test_migrate_with_classic_quality_without_binaries(
-    mock_validate_xml, mock_pretty_print, mock_create, mock_transform, mock_validate
+    mock_validate_xml, mock_pretty_print, mock_transform
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -582,34 +501,34 @@ def test_migrate_with_classic_quality_without_binaries(
     mock_transform.return_value = mock_cora_output
 
     expected_errors = ["Missing required field", "Invalid format"]
-    mock_validate.return_value = (False, expected_errors)
+    mock_cora_client.validate_record.side_effect = CoraValidationError(expected_errors)
     mock_pretty_print.return_value = "pretty printed xml"
 
-    mock_created_record = ET.Element("record")
-    mock_create.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
 
-    result = output_migrate(source_record, mock_context, apply=True)
+    result = output_migrate(source_record, mock_cora_client, apply=True)
 
     assert result.status == "CLASSIC_QUALITY"
     assert result.errors == expected_errors
     assert result.cora_id == "123"
     assert result.relations == []
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
     # Check that pretty_print_xml was called
     mock_pretty_print.assert_called_once()
 
-    assert mock_create.call_count == 1
-    created_output = mock_create.call_args[0][0]
+    assert mock_cora_client.create_record.call_count == 1
+    created_output = mock_cora_client.create_record.call_args.args[0]
     assert_equal_for_xml_and_xml_string(
         created_output,
         """
@@ -630,9 +549,7 @@ def test_migrate_with_classic_quality_without_binaries(
     )
 
 
-@patch("fedora_to_cora.output_migrate.validate_record")
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
 @patch("fedora_to_cora.output_migrate.create_relations")
@@ -640,11 +557,9 @@ def test_migrate_with_classic_quality_without_binaries_with_relations(
     mock_create_relations,
     mock_validate_xml,
     mock_pretty_print,
-    mock_create,
     mock_transform,
-    mock_validate,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -672,12 +587,13 @@ def test_migrate_with_classic_quality_without_binaries_with_relations(
     mock_transform.return_value = mock_cora_output
 
     expected_errors = ["Missing required field", "Invalid format"]
-    mock_validate.return_value = (False, expected_errors)
+    mock_cora_client.validate_record.side_effect = CoraValidationError(expected_errors)
     mock_pretty_print.return_value = "pretty printed xml"
 
-    mock_created_record = ET.Element("record")
-    mock_create.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_cora_client.create_record.return_value = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
 
     mock_relations = [
@@ -686,7 +602,7 @@ def test_migrate_with_classic_quality_without_binaries_with_relations(
     ]
     mock_create_relations.return_value = mock_relations
 
-    result = output_migrate(source_record, mock_context, apply=True)
+    result = output_migrate(source_record, mock_cora_client, apply=True)
 
     assert result.status == "CLASSIC_QUALITY"
     assert result.errors == expected_errors
@@ -695,8 +611,6 @@ def test_migrate_with_classic_quality_without_binaries_with_relations(
 
 
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.attachments_migrate")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
@@ -704,11 +618,9 @@ def test_migrate_classic_quality_with_apply_true_and_with_binaries_true(
     mock_validate_xml,
     mock_pretty_print,
     mock_attachments_migrate,
-    mock_create_record,
-    mock_validate_record,
     mock_transform,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -736,34 +648,37 @@ def test_migrate_classic_quality_with_apply_true_and_with_binaries_true(
     mock_transform.return_value = mock_cora_output
 
     expected_errors = ["Missing required field", "Invalid format"]
-    mock_validate_record.return_value = (False, expected_errors)
+    mock_cora_client.validate_record.side_effect = CoraValidationError(expected_errors)
 
     mock_pretty_print.return_value = "pretty printed xml"
 
-    mock_created_record = ET.Element("record")
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_created_record = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
+    mock_cora_client.create_record.return_value = mock_created_record
 
     mock_attachments_migrate.return_value = (True, [])
 
-    result = output_migrate(source_record, mock_context, apply=True, with_binaries=True)
+    result = output_migrate(
+        source_record, mock_cora_client, apply=True, with_binaries=True
+    )
 
     assert result.status == "CLASSIC_QUALITY"
     assert result.errors == expected_errors
     assert result.cora_id == "123"
     assert result.relations == []
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate_record.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
-    assert mock_create_record.call_count == 1
-    created_output = mock_create_record.call_args[0][0]
+    assert mock_cora_client.create_record.call_count == 1
+    created_output = mock_cora_client.create_record.call_args.args[0]
     assert_equal_for_xml_and_xml_string(
         created_output,
         """
@@ -784,13 +699,11 @@ def test_migrate_classic_quality_with_apply_true_and_with_binaries_true(
     )
 
     mock_attachments_migrate.assert_called_once_with(
-        source_record, mock_created_record, mock_context, fedora_url=""
+        source_record, mock_created_record, mock_cora_client, fedora_url=""
     )
 
 
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.attachments_migrate")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
@@ -798,11 +711,9 @@ def test_migrate_classic_quality_with_binaries_forwards_fedora_url(
     mock_validate_xml,
     mock_pretty_print,
     mock_attachments_migrate,
-    mock_create_record,
-    mock_validate_record,
     mock_transform,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
     source_record = ET.fromstring("""
         <publication>
             <pid>diva2:707087</pid>
@@ -819,17 +730,21 @@ def test_migrate_classic_quality_with_binaries_forwards_fedora_url(
             <dataQuality>2026</dataQuality>
         </record>
         """)
-    mock_validate_record.return_value = (False, ["Missing required field"])
-    mock_pretty_print.return_value = "pretty printed xml"
-    mock_created_record = ET.Element("record")
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_cora_client.validate_record.side_effect = CoraValidationError(
+        ["Missing required field"]
     )
+    mock_pretty_print.return_value = "pretty printed xml"
+    mock_created_record = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
+    )
+    mock_cora_client.create_record.return_value = mock_created_record
     mock_attachments_migrate.return_value = (True, [])
 
     result = output_migrate(
         source_record,
-        mock_context,
+        mock_cora_client,
         apply=True,
         with_binaries=True,
         fedora_url="http://fedora.example:8088",
@@ -839,14 +754,12 @@ def test_migrate_classic_quality_with_binaries_forwards_fedora_url(
     mock_attachments_migrate.assert_called_once_with(
         source_record,
         mock_created_record,
-        mock_context,
+        mock_cora_client,
         fedora_url="http://fedora.example:8088",
     )
 
 
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.validate_record")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.attachments_migrate")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
@@ -856,11 +769,9 @@ def test_migrate_classic_quality_with_apply_true_and_with_binaries_true_with_rel
     mock_validate_xml,
     mock_pretty_print,
     mock_attachments_migrate,
-    mock_create_record,
-    mock_validate_record,
     mock_transform,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -888,37 +799,40 @@ def test_migrate_classic_quality_with_apply_true_and_with_binaries_true_with_rel
     mock_transform.return_value = mock_cora_output
 
     expected_errors = ["Missing required field", "Invalid format"]
-    mock_validate_record.return_value = (False, expected_errors)
+    mock_cora_client.validate_record.side_effect = CoraValidationError(expected_errors)
 
     mock_pretty_print.return_value = "pretty printed xml"
 
-    mock_created_record = ET.Element("record")
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        record_id="123", response_data=mock_created_record
+    mock_created_record = CoraRecord(
+        ET.fromstring(
+            "<record><data><output><recordInfo><id>123</id></recordInfo></output></data></record>"
+        )
     )
+    mock_cora_client.create_record.return_value = mock_created_record
 
     mock_relations = [OutputRelation("constituent", "456")]
     mock_create_relations.return_value = mock_relations
 
     mock_attachments_migrate.return_value = (True, [])
 
-    result = output_migrate(source_record, mock_context, apply=True, with_binaries=True)
+    result = output_migrate(
+        source_record, mock_cora_client, apply=True, with_binaries=True
+    )
 
     assert result.status == "CLASSIC_QUALITY"
     assert result.errors == expected_errors
     assert result.cora_id == "123"
     assert result.relations == mock_relations
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate_record.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
-    assert mock_create_record.call_count == 1
-    created_output = mock_create_record.call_args[0][0]
+    assert mock_cora_client.create_record.call_count == 1
+    created_output = mock_cora_client.create_record.call_args.args[0]
     assert_equal_for_xml_and_xml_string(
         created_output,
         """
@@ -939,19 +853,17 @@ def test_migrate_classic_quality_with_apply_true_and_with_binaries_true_with_rel
     )
 
     mock_attachments_migrate.assert_called_once_with(
-        source_record, mock_created_record, mock_context, fedora_url=""
+        source_record, mock_created_record, mock_cora_client, fedora_url=""
     )
 
 
-@patch("fedora_to_cora.output_migrate.validate_record")
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
 def test_migrate_with_classic_quality_failure(
-    mock_validate_xml, mock_pretty_print, mock_create, mock_transform, mock_validate
+    mock_validate_xml, mock_pretty_print, mock_transform
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -975,45 +887,39 @@ def test_migrate_with_classic_quality_failure(
 
     mock_transform.return_value = mock_cora_output
 
-    mock_validate.return_value = (
-        False,
-        ["Missing required field", "Invalid format"],
+    mock_cora_client.validate_record.side_effect = CoraValidationError(
+        ["Missing required field", "Invalid format"]
     )
     mock_pretty_print.return_value = "pretty printed xml"
 
-    mock_create.return_value = CreateRecordFailureResult(
-        error="Failed to create record"
-    )
+    mock_cora_client.create_record.side_effect = CoraError("Failed to create record")
 
-    result = output_migrate(source_record, mock_context, apply=True)
+    result = output_migrate(source_record, mock_cora_client, apply=True)
 
     assert result.status == "FAILED"
     assert result.errors == [
-        "Failed to create record",
+        "CoraError: Failed to create record",
     ]
     assert result.cora_id is None
     assert result.relations == []
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
-    assert mock_create.call_count == 1
+    assert mock_cora_client.create_record.call_count == 1
 
 
-@patch("fedora_to_cora.output_migrate.validate_record")
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
 def test_migrate_skip_due_to_duplicate(
-    mock_validate_xml, mock_pretty_print, mock_create, mock_transform, mock_validate
+    mock_validate_xml, mock_pretty_print, mock_transform
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -1040,13 +946,12 @@ def test_migrate_skip_due_to_duplicate(
 
     mock_transform.return_value = mock_cora_output
 
-    mock_validate.return_value = (
-        False,
+    mock_cora_client.validate_record.side_effect = CoraValidationError(
         [
             "A record matching the unique rule with [key: oldId, value: 12345] already exists in the system"
-        ],
+        ]
     )
-    result = output_migrate(source_record, mock_context, apply=False)
+    result = output_migrate(source_record, mock_cora_client, apply=False)
 
     assert result.status == "SKIPPED"
     assert result.errors == [
@@ -1055,26 +960,23 @@ def test_migrate_skip_due_to_duplicate(
     assert result.cora_id is None
     assert result.relations == []
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
-    assert mock_create.call_count == 0
+    mock_cora_client.create_record.assert_not_called()
 
 
-@patch("fedora_to_cora.output_migrate.validate_record")
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch("fedora_to_cora.output_migrate.validate_xml")
 def test_migrate_skip_due_to_duplicate_from_create_classic_quality(
-    mock_validate_xml, mock_pretty_print, mock_create, mock_transform, mock_validate
+    mock_validate_xml, mock_pretty_print, mock_transform
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -1101,16 +1003,15 @@ def test_migrate_skip_due_to_duplicate_from_create_classic_quality(
 
     mock_transform.return_value = mock_cora_output
 
-    mock_validate.return_value = (
-        False,
-        ["Some unrelated error"],
+    mock_cora_client.validate_record.side_effect = CoraValidationError(
+        ["Some unrelated error"]
     )
-    mock_create.return_value = CreateRecordFailureResult(
-        status=409,
-        error="The record could not be created as it fails unique validation with the following 2 error messages: [A record matching the unique rule with [key: oldId, value: 12345] already exists in the system, A record matching the unique rule with [key: urn, value: urn:nbn:se:norden:org:diva-331] already exists in the system]",
+    mock_cora_client.create_record.side_effect = CoraConflictError(
+        409,
+        "The record could not be created as it fails unique validation with the following 2 error messages: [A record matching the unique rule with [key: oldId, value: 12345] already exists in the system, A record matching the unique rule with [key: urn, value: urn:nbn:se:norden:org:diva-331] already exists in the system]",
     )
 
-    result = output_migrate(source_record, mock_context, apply=True)
+    result = output_migrate(source_record, mock_cora_client, apply=True)
 
     assert result.status == "SKIPPED"
     assert result.errors == [
@@ -1119,30 +1020,27 @@ def test_migrate_skip_due_to_duplicate_from_create_classic_quality(
     assert result.cora_id is None
     assert result.relations == []
 
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
 
-    mock_validate.assert_called_once_with(
+    mock_cora_client.validate_record.assert_called_once_with(
         mock_cora_output,
         record_type="diva-output",
-        context=mock_context,
     )
 
-    assert mock_create.call_count == 1
+    assert mock_cora_client.create_record.call_count == 1
 
 
-@patch("fedora_to_cora.output_migrate.validate_record")
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
-@patch("fedora_to_cora.output_migrate.create_record")
 @patch("fedora_to_cora.output_migrate.pretty_print_xml")
 @patch(
     "fedora_to_cora.output_migrate.validate_xml",
 )
 def test_migrate_input_validation_failed(
-    mock_validate_xml, mock_pretty_print, mock_create, mock_transform, mock_validate
+    mock_validate_xml, mock_pretty_print, mock_transform
 ):
     mock_validate_xml.side_effect = XMLValidationError("invalid xml")
 
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -1169,7 +1067,7 @@ def test_migrate_input_validation_failed(
 
     mock_transform.return_value = mock_cora_output
 
-    result = output_migrate(source_record, mock_context, apply=False)
+    result = output_migrate(source_record, mock_cora_client, apply=False)
 
     assert result.status == "INPUT_VALIDATION_FAILED"
     assert result.errors == ["invalid xml"]
@@ -1177,8 +1075,8 @@ def test_migrate_input_validation_failed(
     assert result.relations == []
 
     mock_transform.assert_not_called()
-    mock_validate.assert_not_called()
-    mock_create.assert_not_called()
+    mock_cora_client.validate_record.assert_not_called()
+    mock_cora_client.create_record.assert_not_called()
 
 
 @patch("fedora_to_cora.output_migrate.transform_to_cora_output")
@@ -1188,7 +1086,7 @@ def test_returns_failure_when_transform_to_cora_raises_exception(
 ):
     mock_transform.side_effect = Exception("transform error")
 
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     source_record = ET.fromstring("""
         <publication>
@@ -1197,10 +1095,10 @@ def test_returns_failure_when_transform_to_cora_raises_exception(
         </publication>
         """)
 
-    result = output_migrate(source_record, mock_context, apply=False)
+    result = output_migrate(source_record, mock_cora_client, apply=False)
 
     assert result.status == "FAILED"
     assert result.errors == ["Failed to transform to cora output: transform error"]
     assert result.cora_id is None
     assert result.relations == []
-    mock_transform.assert_called_once_with(source_record, mock_context)
+    mock_transform.assert_called_once_with(source_record, mock_cora_client)
