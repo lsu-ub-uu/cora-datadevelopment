@@ -49,7 +49,7 @@ def fix_records(cora_client: CoraClient, workers: int):
 
 def _fix_record(record: CoraRecord, cora_client: CoraClient):
     record_id = record.id
-    output = record.data_group
+    output = record.data
 
     subject = output.find("./subject[@authority='diva']")
     if subject is None:

@@ -56,7 +56,7 @@ def fix_records(cora_client: CoraClient, apply: bool, xml_dir: str, workers: int
 def fix_record(
     record: CoraRecord, cora_client: CoraClient, apply: bool, xml_dir: str
 ) -> str:
-    output = record.data_group
+    output = record.data
 
     old_id = output.findtext("./recordInfo/oldId")
     if old_id is None:

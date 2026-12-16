@@ -30,7 +30,7 @@ def attachments_migrate(
 ) -> Tuple[bool, list[str] | None]:
     created_binary_records: list[CoraRecord] = []
     record_to_update = copy.deepcopy(cora_record)
-    output = record_to_update.data_group
+    output = record_to_update.data
     cora_record_id = cora_record.id
     assert cora_record_id is not None, "CORA record ID not found in output record"
     assert output is not None, "Output element not found in created record"

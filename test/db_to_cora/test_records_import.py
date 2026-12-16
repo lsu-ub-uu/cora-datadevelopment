@@ -125,6 +125,7 @@ def test_records_import_with_relations(
 
 def test_records_import_raises_non_duplicate_conflict():
     mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_cora_client.create_record.side_effect = CoraConflictError(
         409, "Another unique constraint failed"
     )
@@ -142,6 +143,7 @@ def test_records_import_raises_non_duplicate_conflict():
 
 def test_dry_run_reports_transport_error_as_invalid():
     mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_cora_client.validate_record.side_effect = CoraTransportError(
         "Connection failed"
     )

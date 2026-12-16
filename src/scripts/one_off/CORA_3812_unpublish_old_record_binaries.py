@@ -42,7 +42,7 @@ def fix_records(cora_client: CoraClient, workers: int):
 
 def fix_record(record: CoraRecord, cora_client: CoraClient) -> str:
 
-    binary_record_id = record.data_group.findtext("./record/linkedRecordId")
+    binary_record_id = record.data.findtext("./record/linkedRecordId")
     if not binary_record_id:
         logger.warning("Skipping record: linkedRecordId is missing")
         return "skipped"
@@ -55,7 +55,7 @@ def fix_record(record: CoraRecord, cora_client: CoraClient) -> str:
         logger.error(f"Failed to get binary record: {e}")
         return "failed"
 
-    visibility = binary.data_group.find("./recordInfo/visibility")
+    visibility = binary.data.find("./recordInfo/visibility")
     assert visibility is not None, "visibility should not be None"
     visibility.text = "unpublished"
 

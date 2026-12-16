@@ -33,13 +33,13 @@ def main():
     removed_unique_constraints = _remove_and_remember_unique_constraints(
         record_copy, unique_constraint_paths
     )
-    old_id = original_record.data_group.findtext("./recordInfo/oldId")
+    old_id = original_record.data.findtext("./recordInfo/oldId")
 
     print(f"Fetched original record with old ID {old_id}")
     assert old_id is not None, "Old ID not found in original record"
 
     print("Creating copy of original record with new ID...")
-    new_record_data = record_copy.data_group
+    new_record_data = record_copy.data
     assert new_record_data is not None, "New record data not found"
     try:
         new_record = cora_client.create_record(
@@ -129,7 +129,7 @@ def _update_diva_output(
 def _copy_as_new_without_record_info_id(record: CoraRecord) -> CoraRecord:
     record_copy = CoraRecord(deepcopy(record.xml))
 
-    copied_record_info = record_copy.data_group.find("./recordInfo")
+    copied_record_info = record_copy.data.find("./recordInfo")
     assert copied_record_info is not None, "Copied record info not found"
 
     for tag in ("id", "type", "createdBy", "tsCreated", "updated"):

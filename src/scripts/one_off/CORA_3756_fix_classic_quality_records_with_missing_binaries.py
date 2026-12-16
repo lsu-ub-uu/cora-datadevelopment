@@ -46,7 +46,7 @@ def _fix_records(cora_client: CoraClient, fedora_url: str, xml_path: str):
             record_type="diva-output", record_id=record_id
         )
 
-        pid = cora_record.data_group.findtext("./recordInfo/oldId")
+        pid = cora_record.data.findtext("./recordInfo/oldId")
         assert pid is not None, f"PID for record with ID {record_id} not found"
 
         source_record = read_source_xml(f"{xml_path}/{pid}.xml")

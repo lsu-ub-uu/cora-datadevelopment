@@ -35,7 +35,7 @@ def _create_old_id_to_new_id_map(
     old_id_to_new_id_map: dict[str, str] = {}
     for _, new_org in old_and_new_org_pairs:
         id = new_org.id
-        old_id = new_org.data_group.findtext("./recordInfo/oldId")
+        old_id = new_org.data.findtext("./recordInfo/oldId")
         if id is not None and old_id is not None:
             old_id_to_new_id_map[old_id] = id
     return old_id_to_new_id_map
@@ -48,7 +48,7 @@ def _update_organisation_relations_for_single_organisation(
 ):
     old_org, new_org = org_pair
     old_org_data = old_org["record"]["data"]
-    new_org_data = new_org.data_group
+    new_org_data = new_org.data
     assert new_org_data is not None
 
     appended_earlier = _append_earlier_organisation_links(

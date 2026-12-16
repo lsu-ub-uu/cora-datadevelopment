@@ -45,7 +45,7 @@ def fix_records(cora_client: CoraClient, workers: int):
 
 
 def fix_record(record: CoraRecord, cora_client: CoraClient):
-    record_info = record.data_group.find("./recordInfo")
+    record_info = record.data.find("./recordInfo")
     assert record_info is not None, "Binary recordInfo element not found"
 
     status = record_info.find("./status")

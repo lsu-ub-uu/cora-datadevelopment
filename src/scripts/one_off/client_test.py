@@ -66,7 +66,7 @@ def main():
         )
         print("Created person record with ID: %s" % person.id)
 
-        person.data_group.append(
+        person.data.append(
             ET.fromstring('<email repeatId="1">leo@example.com</email>')
         )
 
@@ -76,7 +76,7 @@ def main():
             pretty_print_xml(
                 client.get_record(
                     record_type="diva-person", record_id=person.id
-                ).data_group
+                ).data
             )
         )
         client.delete_record(person)

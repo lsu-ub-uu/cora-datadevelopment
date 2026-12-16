@@ -164,7 +164,7 @@ def _create_local_id(old_local_id: dict, cora_client: CoraClient, repeat_id: str
     except CoraNotFoundError:
         return None
 
-    permission_unit_id = permission_unit.data_group.findtext("./recordInfo/id")
+    permission_unit_id = permission_unit.data.findtext("./recordInfo/id")
     assert permission_unit_id is not None, "Permission unit ID not found"
     return create_group(
         "localId",

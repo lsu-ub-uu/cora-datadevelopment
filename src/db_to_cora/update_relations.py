@@ -51,7 +51,7 @@ def _update_relations_for_single_record(
     old_record, new_record = record_pair
     if new_record is None:
         return
-    old_id = new_record.data_group.findtext("./recordInfo/oldId")
+    old_id = new_record.data.findtext("./recordInfo/oldId")
 
     for relation_mapping in relation_mappings:
         old_relation_tag = relation_mapping.old_relation_tag
@@ -65,7 +65,7 @@ def _update_relations_for_single_record(
                 logger.info(
                     f"Adding relation with type {new_relation_type} from {old_id} to {related_old_id}"
                 )
-                new_record.data_group.append(
+                new_record.data.append(
                     _create_related_item(
                         type=new_relation_type,
                         repeat_id=str(index),
@@ -114,7 +114,7 @@ def _create_old_id_to_new_id_map(
         if new_org is None:
             continue
         id = new_org.id
-        old_id = new_org.data_group.findtext("./recordInfo/oldId")
+        old_id = new_org.data.findtext("./recordInfo/oldId")
         if id is not None and old_id is not None:
             old_id_to_new_id_map[old_id] = id
     return old_id_to_new_id_map

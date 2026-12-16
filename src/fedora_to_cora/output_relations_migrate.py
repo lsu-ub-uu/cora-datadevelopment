@@ -62,7 +62,7 @@ def _add_relations(
 ):
     xml_relations = _transform_relations(relations, cora_client)
     for rel in xml_relations:
-        record.data_group.append(rel)
+        record.data.append(rel)
     return record
 
 

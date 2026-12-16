@@ -97,7 +97,7 @@ def test_successfully_creates_old_record_with_binary():
 
     # Assert update old record with link to binary record
     mock_cora_client.update_record.assert_called_once()
-    updated_record_data = mock_cora_client.update_record.call_args.args[0].data_group
+    updated_record_data = mock_cora_client.update_record.call_args.args[0].data
     assert_equal_for_xml_and_xml_string(
         updated_record_data,
         """

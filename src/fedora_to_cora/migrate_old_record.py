@@ -166,5 +166,5 @@ def _update_old_record_with_binary_link(
         ],
     )
     assert binary_link_group is not None
-    old_record.data_group.append(binary_link_group)
+    old_record.data.append(binary_link_group)
     return cora_client.update_record(old_record)

@@ -40,10 +40,10 @@ def fix_records(cora_client: CoraClient, apply: bool, workers: int):
     role_terms_with_repeat_id = 0
     person_role_terms_with_repeat_id = 0
     for record in output_records.records:
-        person_role_term_with_repeat_id = record.data_group.findall(
+        person_role_term_with_repeat_id = record.data.findall(
             "./name[@type='personal']/role/roleTerm[@repeatId]"
         )
-        role_term_with_repeat_id = record.data_group.findall(
+        role_term_with_repeat_id = record.data.findall(
             ".//name/role/roleTerm[@repeatId]"
         )
         role_terms_with_repeat_id += len(role_term_with_repeat_id)
@@ -73,13 +73,13 @@ def fix_records(cora_client: CoraClient, apply: bool, workers: int):
 def fix_record(record: CoraRecord, cora_client: CoraClient, apply: bool):
     record_id = record.id
 
-    persons = record.data_group.findall("./name[@type='personal']")
+    persons = record.data.findall("./name[@type='personal']")
 
     if not persons:
         logger.info(f"Skipped record {record_id}: no personal name found")
         return "skipped"
 
-    role_terms_with_repeat_id = record.data_group.findall(
+    role_terms_with_repeat_id = record.data.findall(
         "./name[@type='personal']/role/roleTerm[@repeatId]"
     )
     if len(role_terms_with_repeat_id) == 0:
