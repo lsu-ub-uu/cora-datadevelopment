@@ -1,16 +1,14 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
-from cora.create import CreateRecordSuccessResult
+from cora_python_client import CoraClient, CoraRecord
 from db_to_cora.subjects_migrate import subjects_migrate
 
 
 @patch("db_to_cora.subjects_migrate.get_subjects")
-@patch(
-    "db_to_cora.records_import.create_record",
-)
-def test_migrate_a_subject_without_relations(mock_create_record, mock_get_subjects):
+def test_migrate_a_subject_without_relations(mock_get_subjects):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_get_subjects.return_value = ET.fromstring("""
             <SELECT>
                 <DATA_RECORD>
@@ -25,21 +23,18 @@ def test_migrate_a_subject_without_relations(mock_create_record, mock_get_subjec
             </SELECT>
     """)
 
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        "diva-subject:40103",
+    mock_cora_client.create_record.return_value = CoraRecord(
         ET.fromstring("""
               <record>
                 <data>
-                    <recordInfo>
-                        <id>diva-subject:40103</id>
-                    </recordInfo>
+                    <subject><recordInfo><id>diva-subject:40103</id><oldId>40103</oldId></recordInfo></subject>
                 </data> 
               </record>                   
-            """),
+            """)
     )
 
     number_of_records = subjects_migrate(
-        MockContext(),
+        mock_cora_client,
         "localhost",
         5432,
         "auradb",
@@ -49,8 +44,8 @@ def test_migrate_a_subject_without_relations(mock_create_record, mock_get_subjec
     )
 
     assert number_of_records == 1
-    mock_create_record.assert_called_once()
-    created_record = mock_create_record.call_args.args[0]
+    mock_cora_client.create_record.assert_called_once()
+    created_record = mock_cora_client.create_record.call_args.args[0]
 
     assert_equal_for_xml_and_xml_string(
         created_record,
@@ -83,13 +78,9 @@ def test_migrate_a_subject_without_relations(mock_create_record, mock_get_subjec
 
 
 @patch("db_to_cora.subjects_migrate.get_subjects")
-@patch(
-    "db_to_cora.records_import.create_record",
-)
-@patch("db_to_cora.update_relations.update_record")
-def test_migrates_a_subject_with_relations(
-    mock_update_record, mock_create_record, mock_get_subjects
-):
+def test_migrates_a_subject_with_relations(mock_get_subjects):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_get_subjects.return_value = ET.fromstring("""
             <SELECT>
                 <DATA_RECORD>
@@ -122,10 +113,9 @@ def test_migrates_a_subject_with_relations(
             </SELECT>
     """)
 
-    def create_record_side_effect(record, record_type, context):
+    def create_record_side_effect(record, *, record_type):
         old_id = record.findtext(".//oldId")
-        return CreateRecordSuccessResult(
-            f"diva-subject:{old_id}",
+        return CoraRecord(
             ET.fromstring(f"""
                 <record>
                     <data>
@@ -137,13 +127,13 @@ def test_migrates_a_subject_with_relations(
                         </subject>
                     </data> 
                 </record>                   
-                """),
+                """)
         )
 
-    mock_create_record.side_effect = create_record_side_effect
+    mock_cora_client.create_record.side_effect = create_record_side_effect
 
     number_of_records = subjects_migrate(
-        MockContext(),
+        mock_cora_client,
         "localhost",
         5432,
         "auradb",
@@ -153,10 +143,10 @@ def test_migrates_a_subject_with_relations(
     )
 
     assert number_of_records == 3
-    assert mock_create_record.call_count == 3
-    assert mock_update_record.call_count == 1
+    assert mock_cora_client.create_record.call_count == 3
+    assert mock_cora_client.update_record.call_count == 1
     assert_equal_for_xml_and_xml_string(
-        mock_update_record.call_args_list[0].args[0],
+        mock_cora_client.update_record.call_args_list[0].args[0].xml,
         """
         <record>
             <data>

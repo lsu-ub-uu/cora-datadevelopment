@@ -4,23 +4,23 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
+from cora_python_client import CoraClient, CoraRecord, CoraRecordList
 from scripts.one_off.CORA_3762_update_roles import fix_record, fix_records
 
 
-@patch("scripts.one_off.CORA_3762_update_roles.list_records")
-@patch("scripts.one_off.CORA_3762_update_roles.update_record")
 @patch("scripts.one_off.CORA_3762_update_roles.run_with_threads")
 def test_updates_outputs_with_role_terms_repeat_id(
-    mock_run_with_threads, mock_update_record, mock_list_records
+    mock_run_with_threads,
 ):
+    mock_cora_client = Mock(CoraClient)
     mock_run_with_threads.side_effect = lambda iterable, function, *args: [
         function(item) for item in iterable
     ]
-    mock_update_record.return_value = Mock(success=True)
 
-    mock_list_records.return_value = [
-        ET.fromstring("""
+    mock_cora_client.list_records.return_value = CoraRecordList(
+        [
+            CoraRecord(
+                ET.fromstring("""
             <record>
                 <data>
                     <output>
@@ -35,8 +35,10 @@ def test_updates_outputs_with_role_terms_repeat_id(
                     </output>
                 </data>
             </record>
-        """),
-        ET.fromstring("""
+        """)
+            ),
+            CoraRecord(
+                ET.fromstring("""
             <record>
                 <data>
                     <output>
@@ -52,8 +54,10 @@ def test_updates_outputs_with_role_terms_repeat_id(
                     </output>
                 </data>
             </record>
-        """),
-        ET.fromstring("""
+        """)
+            ),
+            CoraRecord(
+                ET.fromstring("""
             <record>
                 <data>
                     <output>
@@ -63,15 +67,17 @@ def test_updates_outputs_with_role_terms_repeat_id(
                     </output>
                 </data>
             </record>
-        """),
-    ]
+        """)
+            ),
+        ]
+    )
 
-    fix_records(MockContext(), apply=True)
+    fix_records(mock_cora_client, apply=True, workers=1)
 
-    assert mock_update_record.call_count == 2
+    assert mock_cora_client.update_record.call_count == 2
 
     assert_equal_for_xml_and_xml_string(
-        mock_update_record.call_args_list[0].args[0],
+        mock_cora_client.update_record.call_args_list[0].args[0].xml,
         """
             <record>
                 <data>
@@ -90,7 +96,7 @@ def test_updates_outputs_with_role_terms_repeat_id(
         """,
     )
     assert_equal_for_xml_and_xml_string(
-        mock_update_record.call_args_list[1].args[0],
+        mock_cora_client.update_record.call_args_list[1].args[0].xml,
         """
             <record>
                 <data>
@@ -113,9 +119,10 @@ def test_updates_outputs_with_role_terms_repeat_id(
     )
 
 
-@patch("scripts.one_off.CORA_3762_update_roles.update_record")
-def test_skips_record_without_personal_name(mock_update_record):
-    record = ET.fromstring("""
+def test_skips_record_without_personal_name():
+    mock_cora_client = Mock(CoraClient)
+    record = CoraRecord(
+        ET.fromstring("""
         <record>
             <data>
                 <output>
@@ -126,16 +133,18 @@ def test_skips_record_without_personal_name(mock_update_record):
             </data>
         </record>
     """)
+    )
 
-    result = fix_record(record, MockContext(), apply=True)
+    result = fix_record(record, mock_cora_client, apply=True)
 
     assert result == "skipped"
-    mock_update_record.assert_not_called()
+    mock_cora_client.update_record.assert_not_called()
 
 
-@patch("scripts.one_off.CORA_3762_update_roles.update_record")
-def test_skips_record_without_role_terms_to_migrate(mock_update_record):
-    record = ET.fromstring("""
+def test_skips_record_without_role_terms_to_migrate():
+    mock_cora_client = Mock(CoraClient)
+    record = CoraRecord(
+        ET.fromstring("""
         <record>
             <data>
                 <output>
@@ -151,19 +160,18 @@ def test_skips_record_without_role_terms_to_migrate(mock_update_record):
             </data>
         </record>
     """)
+    )
 
-    result = fix_record(record, MockContext(), apply=True)
+    result = fix_record(record, mock_cora_client, apply=True)
 
     assert result == "skipped"
-    mock_update_record.assert_not_called()
+    mock_cora_client.update_record.assert_not_called()
 
 
-@patch("scripts.one_off.CORA_3762_update_roles.update_record")
-def test_skips_person_without_role_terms_to_migrate_and_updates_other_person(
-    mock_update_record,
-):
-    mock_update_record.return_value = Mock(success=True)
-    record = ET.fromstring("""
+def test_skips_person_without_role_terms_to_migrate_and_updates_other_person():
+    mock_cora_client = Mock(CoraClient)
+    record = CoraRecord(
+        ET.fromstring("""
         <record>
             <data>
                 <output>
@@ -184,13 +192,14 @@ def test_skips_person_without_role_terms_to_migrate_and_updates_other_person(
             </data>
         </record>
     """)
+    )
 
-    result = fix_record(record, MockContext(), apply=True)
+    result = fix_record(record, mock_cora_client, apply=True)
 
     assert result == "updated"
-    mock_update_record.assert_called_once()
+    mock_cora_client.update_record.assert_called_once()
     assert_equal_for_xml_and_xml_string(
-        mock_update_record.call_args.args[0],
+        mock_cora_client.update_record.call_args.args[0].xml,
         """
             <record>
                 <data>
@@ -215,9 +224,10 @@ def test_skips_person_without_role_terms_to_migrate_and_updates_other_person(
     )
 
 
-@patch("scripts.one_off.CORA_3762_update_roles.update_record")
-def test_skips_person_with_multiple_roles(mock_update_record):
-    record = ET.fromstring("""
+def test_skips_person_with_multiple_roles():
+    mock_cora_client = Mock(CoraClient)
+    record = CoraRecord(
+        ET.fromstring("""
         <record>
             <data>
                 <output>
@@ -236,15 +246,18 @@ def test_skips_person_with_multiple_roles(mock_update_record):
             </data>
         </record>
     """)
+    )
 
-    result = fix_record(record, MockContext(), apply=True)
+    result = fix_record(record, mock_cora_client, apply=True)
 
     assert result == "skipped"
-    mock_update_record.assert_not_called()
+    mock_cora_client.update_record.assert_not_called()
 
 
 def test_raises_when_failed_to_create_new_role():
-    record = ET.fromstring("""
+    mock_cora_client = Mock(CoraClient)
+    record = CoraRecord(
+        ET.fromstring("""
         <record>
             <data>
                 <output>
@@ -260,6 +273,7 @@ def test_raises_when_failed_to_create_new_role():
             </data>
         </record>
     """)
+    )
 
     def create_group_side_effect(name, *args, **kwargs):
         if name == "role":
@@ -271,12 +285,13 @@ def test_raises_when_failed_to_create_new_role():
         side_effect=create_group_side_effect,
     ):
         with pytest.raises(AssertionError, match="Failed to create new role element"):
-            fix_record(record, MockContext(), apply=False)
+            fix_record(record, mock_cora_client, apply=False)
 
 
-@patch("scripts.one_off.CORA_3762_update_roles.update_record")
-def test_does_not_update_record_when_apply_is_false(mock_update_record):
-    record = ET.fromstring("""
+def test_does_not_update_record_when_apply_is_false():
+    mock_cora_client = Mock(CoraClient)
+    record = CoraRecord(
+        ET.fromstring("""
         <record><data><output>
             <recordInfo><id>output-1</id></recordInfo>
             <name type="personal"><role>
@@ -284,8 +299,9 @@ def test_does_not_update_record_when_apply_is_false(mock_update_record):
             </role></name>
         </output></data></record>
     """)
+    )
 
-    result = fix_record(record, MockContext(), apply=False)
+    result = fix_record(record, mock_cora_client, apply=False)
 
     assert result == "updated"
-    mock_update_record.assert_not_called()
+    mock_cora_client.update_record.assert_not_called()

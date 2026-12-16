@@ -63,7 +63,9 @@ def test_old_record_link_exists_before_validation_and_creation(
         )
         == "existing-old-record"
     )
-    assert mock_cora_client.create_record.call_args.kwargs["record_type"] == "diva-output"
+    assert (
+        mock_cora_client.create_record.call_args.kwargs["record_type"] == "diva-output"
+    )
     old_migrate.assert_not_called()
     mock_cora_client.update_record.assert_not_called()
 

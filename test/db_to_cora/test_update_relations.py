@@ -3,25 +3,21 @@ import xml.etree.ElementTree as ET
 import pytest
 from db_to_cora.update_relations import (
     RelationMapping,
-    RelationMapping,
     update_relations,
 )
-from cora.context import MockContext
-from unittest.mock import patch
+from unittest.mock import Mock
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.update import UpdateRecordResult
+from cora_python_client import CoraClient, CoraError, CoraRecord
 
 
-@patch("db_to_cora.update_relations.update_record")
-def test_update_relations_update_failed(mock_update_record):
-    mock_update_record.return_value = UpdateRecordResult(
-        success=False, error="Update failed"
-    )
+def test_update_relations_update_failed():
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.update_record.side_effect = CoraError("Update failed")
 
     old_child, new_child = _create_mock_record("1", "100", parents=["2"])
     old_parent, new_parent = _create_mock_record("2", "200")
 
-    record_mapping: list[tuple[ET.Element, ET.Element | None]] = [
+    record_mapping: list[tuple[ET.Element, CoraRecord | None]] = [
         (old_child, new_child),
         (old_parent, new_parent),
     ]
@@ -34,16 +30,18 @@ def test_update_relations_update_failed(mock_update_record):
         ),
     ]
 
-    with pytest.raises(Exception):
-        update_relations(record_mapping, relation_mappings, "diva-foo", MockContext())
+    with pytest.raises(CoraError, match="Update failed"):
+        update_relations(
+            record_mapping, relation_mappings, "diva-foo", mock_cora_client
+        )
 
 
-@patch("db_to_cora.update_relations.update_record")
-def test_update_relations(mock_update_record):
+def test_update_relations():
+    mock_cora_client = Mock(CoraClient)
     old_child, new_child = _create_mock_record("1", "100", parents=["2"])
     old_parent, new_parent = _create_mock_record("2", "200")
 
-    record_mapping: list[tuple[ET.Element, ET.Element | None]] = [
+    record_mapping: list[tuple[ET.Element, CoraRecord | None]] = [
         (old_child, new_child),
         (old_parent, new_parent),
     ]
@@ -56,10 +54,10 @@ def test_update_relations(mock_update_record):
         ),
     ]
 
-    update_relations(record_mapping, relation_mappings, "diva-foo", MockContext())
+    update_relations(record_mapping, relation_mappings, "diva-foo", mock_cora_client)
 
-    assert mock_update_record.call_count == 1
-    updated_record_xml = mock_update_record.call_args.args[0]
+    assert mock_cora_client.update_record.call_count == 1
+    updated_record_xml = mock_cora_client.update_record.call_args.args[0].xml
 
     assert_equal_for_xml_and_xml_string(
         updated_record_xml,
@@ -84,8 +82,8 @@ def test_update_relations(mock_update_record):
     )
 
 
-@patch("db_to_cora.update_relations.update_record")
-def test_update_relations_multiple(mock_update_record):
+def test_update_relations_multiple():
+    mock_cora_client = Mock(CoraClient)
     old_child, new_child = _create_mock_record(
         "1", "100", parents=["2"], earlier=["3", "4"]
     )
@@ -93,7 +91,7 @@ def test_update_relations_multiple(mock_update_record):
     old_earlier2, new_earlier2 = _create_mock_record("4", "400")
     old_parent, new_parent = _create_mock_record("2", "200")
 
-    record_mapping: list[tuple[ET.Element, ET.Element | None]] = [
+    record_mapping: list[tuple[ET.Element, CoraRecord | None]] = [
         (old_child, new_child),
         (old_earlier1, new_earlier1),
         (old_earlier2, new_earlier2),
@@ -113,10 +111,10 @@ def test_update_relations_multiple(mock_update_record):
         ),
     ]
 
-    update_relations(record_mapping, relation_mappings, "diva-foo", MockContext())
+    update_relations(record_mapping, relation_mappings, "diva-foo", mock_cora_client)
 
-    assert mock_update_record.call_count == 1
-    updated_record_xml = mock_update_record.call_args.args[0]
+    assert mock_cora_client.update_record.call_count == 1
+    updated_record_xml = mock_cora_client.update_record.call_args.args[0].xml
 
     assert_equal_for_xml_and_xml_string(
         updated_record_xml,
@@ -158,7 +156,7 @@ def _create_mock_record(
     new_id: str,
     parents: list[str] = [],
     earlier: list[str] = [],
-) -> tuple[ET.Element, ET.Element]:
+) -> tuple[ET.Element, CoraRecord]:
     old = ET.fromstring(f"""
         <record>
             <old_id>{old_id}</old_id>
@@ -175,17 +173,19 @@ def _create_mock_record(
         earlier_org.text = ",".join(earlier)
         old.append(earlier_org)
 
-    new = ET.fromstring(f"""
-        <record>
-            <data>
-                <foo>
-                    <recordInfo>
-                        <id>{new_id}</id>
-                        <oldId>{old_id}</oldId>
-                    </recordInfo>
-                </foo>
-            </data>
-        </record>
-    """)
+    new = CoraRecord(
+        ET.fromstring(f"""
+            <record>
+                <data>
+                    <foo>
+                        <recordInfo>
+                            <id>{new_id}</id>
+                            <oldId>{old_id}</oldId>
+                        </recordInfo>
+                    </foo>
+                </data>
+            </record>
+        """)
+    )
 
     return old, new

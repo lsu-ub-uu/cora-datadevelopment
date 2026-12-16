@@ -1,9 +1,9 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
 import pytest
 from common.xml_validate import XMLValidationError
-from cora.context import MockContext
+from cora_python_client import CoraClient
 from db_to_cora.series_transform import transform_series
 from common.test_helper import assert_equal_for_xml_and_xml_string
 
@@ -18,8 +18,8 @@ def test_required_xml():
         </DATA_RECORD>       
         """)
 
-    context = MockContext()
-    result = transform_series(source_record, context)
+    mock_cora_client = Mock(CoraClient)
+    result = transform_series(source_record, mock_cora_client)
 
     expected_xml = """
         <series>
@@ -66,9 +66,9 @@ def test_complete_without_links_xml():
         </DATA_RECORD>   
         """)
 
-    context = MockContext()
-    result = transform_series(source_record, context)
-    secondResultSameRun = transform_series(source_record, context)
+    mock_cora_client = Mock(CoraClient)
+    result = transform_series(source_record, mock_cora_client)
+    secondResultSameRun = transform_series(source_record, mock_cora_client)
 
     expected_xml = """
         <series>
@@ -118,11 +118,13 @@ def test_complete_without_links_xml():
 
 @patch("db_to_cora.series_transform.get_cora_id_by_old_id")
 def test_complete_xml_with_organisation_link(mock_get_cora_id_by_old_id):
-    context = MockContext()
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, *, record_type, context: (
+    mock_cora_client = Mock(CoraClient)
+    mock_get_cora_id_by_old_id.side_effect = (
+        lambda old_id, *, record_type, cora_client: (
         "some-cora-org-id"
         if record_type == "diva-organisation" and old_id == "123"
         else None
+        )
     )
     source_record = ET.fromstring("""
         <DATA_RECORD>
@@ -144,7 +146,7 @@ def test_complete_xml_with_organisation_link(mock_get_cora_id_by_old_id):
         </DATA_RECORD>  
         """)
 
-    result = transform_series(source_record, context)
+    result = transform_series(source_record, mock_cora_client)
 
     expected_xml = """
         <series>
@@ -205,8 +207,8 @@ def test_no_title():
         </DATA_RECORD>       
         """)
 
-    context = MockContext()
-    result = transform_series(source_record, context)
+    mock_cora_client = Mock(CoraClient)
+    result = transform_series(source_record, mock_cora_client)
 
     expected_xml = """
         <series>
@@ -252,10 +254,10 @@ def test_raises_error_when_unknown_element():
             <some_unknown_element>some unknown value</some_unknown_element>
         </DATA_RECORD>       
         """)
-    context = MockContext()
+    mock_cora_client = Mock(CoraClient)
 
     with pytest.raises(
         XMLValidationError,
         match="Unknown child element <some_unknown_element> found in <DATA_RECORD>",
     ):
-        transform_series(source_record, context)
+        transform_series(source_record, mock_cora_client)

@@ -1,16 +1,14 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
-from cora.create import CreateRecordSuccessResult
+from cora_python_client import CoraClient, CoraRecord
 from db_to_cora.journals_migrate import journals_migrate
 
 
 @patch("db_to_cora.journals_migrate.get_journals")
-@patch(
-    "db_to_cora.records_import.create_record",
-)
-def test_migrate_a_journal(mock_create_record, mock_get_journals):
+def test_migrate_a_journal(mock_get_journals):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_get_journals.return_value = ET.fromstring(
         """
             <SELECT>
@@ -23,26 +21,25 @@ def test_migrate_a_journal(mock_create_record, mock_get_journals):
     """
     )
 
-    mock_create_record.return_value = CreateRecordSuccessResult(
-        "diva-journal:1234",
+    mock_cora_client.create_record.return_value = CoraRecord(
         ET.fromstring(
             """
               <record>
                 <data>
-                    <recordInfo>
-                        <id>diva-journal:1234</id>
-                    </recordInfo>
+                    <journal><recordInfo><id>diva-journal:1234</id><oldId>1234</oldId></recordInfo></journal>
                 </data> 
               </record>                   
             """
-        ),
+        )
     )
 
-    number_of_records = journals_migrate(MockContext(), "localhost", 5432, "auradb", "db_user", "db_password")
+    number_of_records = journals_migrate(
+        mock_cora_client, "localhost", 5432, "auradb", "db_user", "db_password"
+    )
 
     assert number_of_records == 1
-    mock_create_record.assert_called_once()
-    created_record = mock_create_record.call_args.args[0]
+    mock_cora_client.create_record.assert_called_once()
+    created_record = mock_cora_client.create_record.call_args.args[0]
 
     assert_equal_for_xml_and_xml_string(
         created_record,

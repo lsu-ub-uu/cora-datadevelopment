@@ -1,27 +1,23 @@
 from db_to_cora.records_import import records_import
-from cora.context import MockContext
 import xml.etree.ElementTree as ET
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
+from cora_python_client import CoraClient, CoraValidationError
 
 from db_to_cora.update_relations import RelationMapping
 
 
-@patch("db_to_cora.records_import.validate_record")
-@patch("db_to_cora.records_import.create_record")
 @patch("builtins.print")
-def test_dry_run_all_valid(mock_print, mock_create_record, mock_validate_record):
+def test_dry_run_all_valid(mock_print):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_source_records = [
         ET.fromstring("<source><old_id>1</old_id><field>value1</field></source>"),
         ET.fromstring("<source><old_id>2</old_id><field>value2</field></source>"),
     ]
-    mock_context = MockContext()
-
     mock_transform_function = MagicMock()
 
-    mock_validate_record.side_effect = [(True, "Valid"), (True, "Valid")]
-
     records_import(
-        mock_context,
+        mock_cora_client,
         "test-type",
         mock_source_records,
         mock_transform_function,
@@ -30,27 +26,28 @@ def test_dry_run_all_valid(mock_print, mock_create_record, mock_validate_record)
     )
 
     assert mock_transform_function.call_count == 2
-    assert mock_validate_record.call_count == 2
-    assert mock_create_record.call_count == 0
+    assert mock_cora_client.validate_record.call_count == 2
+    mock_cora_client.create_record.assert_not_called()
     mock_print.assert_any_call("✅ 2 valid")
 
 
-@patch("db_to_cora.records_import.validate_record")
-@patch("db_to_cora.records_import.create_record")
 @patch("builtins.print")
-def test_dry_run_one_invalid(mock_print, mock_create_record, mock_validate_record):
+def test_dry_run_one_invalid(mock_print):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_source_records = [
         ET.fromstring("<source><old_id>1</old_id><field>value1</field></source>"),
         ET.fromstring("<source><old_id>2</old_id><field>value2</field></source>"),
     ]
-    mock_context = MockContext()
-
     mock_transform_function = MagicMock()
 
-    mock_validate_record.side_effect = [(True, "Valid"), (False, "Invalid")]
+    mock_cora_client.validate_record.side_effect = [
+        None,
+        CoraValidationError(["Invalid"]),
+    ]
 
     records_import(
-        mock_context,
+        mock_cora_client,
         "test-type",
         mock_source_records,
         mock_transform_function,
@@ -59,25 +56,24 @@ def test_dry_run_one_invalid(mock_print, mock_create_record, mock_validate_recor
     )
 
     assert mock_transform_function.call_count == 2
-    assert mock_validate_record.call_count == 2
-    assert mock_create_record.call_count == 0
+    assert mock_cora_client.validate_record.call_count == 2
+    mock_cora_client.create_record.assert_not_called()
 
     mock_print.assert_any_call("✅ 1 valid")
     mock_print.assert_any_call("❌ 1 invalid")
 
 
-@patch("db_to_cora.records_import.validate_record")
-@patch("db_to_cora.records_import.create_record")
-def test_records_import_no_relations(mock_create_record, mock_validate_record):
+def test_records_import_no_relations():
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_source_records = [
         ET.fromstring("<source><old_id>1</old_id><field>value1</field></source>"),
         ET.fromstring("<source><old_id>2</old_id><field>value2</field></source>"),
     ]
-    mock_context = MockContext()
     mock_transform_function = MagicMock()
 
     records_import(
-        mock_context,
+        mock_cora_client,
         "test-type",
         mock_source_records,
         mock_transform_function,
@@ -85,25 +81,24 @@ def test_records_import_no_relations(mock_create_record, mock_validate_record):
         apply=True,
     )
 
-    assert mock_validate_record.call_count == 0
-    assert mock_create_record.call_count == 2
+    mock_cora_client.validate_record.assert_not_called()
+    assert mock_cora_client.create_record.call_count == 2
 
 
-@patch("db_to_cora.records_import.validate_record")
-@patch("db_to_cora.records_import.create_record")
 @patch("db_to_cora.records_import.update_relations")
 def test_records_import_with_relations(
-    mock_update_relations, mock_create_record, mock_validate_record
+    mock_update_relations,
 ):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.base_url = "http://cora.example"
     mock_source_records = [
         ET.fromstring("<source><old_id>1</old_id><field>value1</field></source>"),
         ET.fromstring("<source><old_id>2</old_id><field>value2</field></source>"),
     ]
-    mock_context = MockContext()
     mock_transform_function = MagicMock()
 
     records_import(
-        mock_context,
+        mock_cora_client,
         "test-type",
         mock_source_records,
         mock_transform_function,
@@ -117,6 +112,6 @@ def test_records_import_with_relations(
         apply=True,
     )
 
-    assert mock_validate_record.call_count == 0
-    assert mock_create_record.call_count == 2
+    mock_cora_client.validate_record.assert_not_called()
+    assert mock_cora_client.create_record.call_count == 2
     assert mock_update_relations.call_count == 1

@@ -1,12 +1,11 @@
-from common.xml_utils import pretty_print_xml
 from cora_to_cora.update_organisation_relations import (
     update_organisation_relations,
 )
 from xml.etree import ElementTree as ET
 from typing import List, Tuple
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
+from cora_python_client import CoraClient, CoraRecord
 import pytest
 
 
@@ -20,19 +19,19 @@ def mock_run_with_threads():
         yield mock
 
 
-@patch("cora_to_cora.update_organisation_relations.update_record")
-def test_one_child_with_a_parent(mock_update_record, mock_run_with_threads):
-    orgs: List[Tuple] = [
+def test_one_child_with_a_parent(mock_run_with_threads):
+    mock_cora_client = Mock(CoraClient)
+    orgs: List[Tuple[dict, CoraRecord]] = [
         _create_mock_org(
             old_id="old-sub-id", new_id="new-sub-id", parents=["old-top-id"]
         ),
         _create_mock_org(old_id="old-top-id", new_id="new-top-id"),
     ]
 
-    update_organisation_relations(orgs, MockContext())
+    update_organisation_relations(orgs, mock_cora_client)
 
-    mock_update_record.assert_called_once()
-    updated_organisation_xml = mock_update_record.call_args.args[0]
+    mock_cora_client.update_record.assert_called_once()
+    updated_organisation_xml = mock_cora_client.update_record.call_args.args[0].xml
     assert_equal_for_xml_and_xml_string(
         updated_organisation_xml,
         """
@@ -56,9 +55,9 @@ def test_one_child_with_a_parent(mock_update_record, mock_run_with_threads):
     )
 
 
-@patch("cora_to_cora.update_organisation_relations.update_record")
-def test_one_child_with_two_parents(mock_update_record, mock_run_with_threads):
-    orgs: List[Tuple] = [
+def test_one_child_with_two_parents(mock_run_with_threads):
+    mock_cora_client = Mock(CoraClient)
+    orgs: List[Tuple[dict, CoraRecord]] = [
         _create_mock_org(
             "old-sub-id", "new-sub-id", ["old-top-id", "other-old-top-id"], []
         ),
@@ -67,13 +66,13 @@ def test_one_child_with_two_parents(mock_update_record, mock_run_with_threads):
     ]
 
     with pytest.raises(AssertionError, match="Multiple parent organisations found"):
-        update_organisation_relations(orgs, MockContext())
-        mock_update_record.assert_not_called()
+        update_organisation_relations(orgs, mock_cora_client)
+    mock_cora_client.update_record.assert_not_called()
 
 
-@patch("cora_to_cora.update_organisation_relations.update_record")
-def test_one_child_with_earlier(mock_update_record, mock_run_with_threads):
-    orgs: List[Tuple] = [
+def test_one_child_with_earlier(mock_run_with_threads):
+    mock_cora_client = Mock(CoraClient)
+    orgs: List[Tuple[dict, CoraRecord]] = [
         _create_mock_org(
             old_id="old-sub-id",
             new_id="new-sub-id",
@@ -83,12 +82,11 @@ def test_one_child_with_earlier(mock_update_record, mock_run_with_threads):
         _create_mock_org(old_id="other-old-top-id", new_id="other-new-top-id"),
     ]
 
-    update_organisation_relations(orgs, MockContext())
+    update_organisation_relations(orgs, mock_cora_client)
 
-    mock_update_record.assert_called_once()
-    updated_organisation_xml = mock_update_record.call_args.args[0]
+    mock_cora_client.update_record.assert_called_once()
+    updated_organisation_xml = mock_cora_client.update_record.call_args.args[0].xml
 
-    print(pretty_print_xml(updated_organisation_xml))
     assert_equal_for_xml_and_xml_string(
         updated_organisation_xml,
         """
@@ -118,9 +116,9 @@ def test_one_child_with_earlier(mock_update_record, mock_run_with_threads):
     )
 
 
-@patch("cora_to_cora.update_organisation_relations.update_record")
-def test_one_child_with_a_parent_and_earlier(mock_update_record, mock_run_with_threads):
-    orgs: List[Tuple] = [
+def test_one_child_with_a_parent_and_earlier(mock_run_with_threads):
+    mock_cora_client = Mock(CoraClient)
+    orgs: List[Tuple[dict, CoraRecord]] = [
         _create_mock_org(
             old_id="old-sub-id",
             new_id="new-sub-id",
@@ -133,12 +131,11 @@ def test_one_child_with_a_parent_and_earlier(mock_update_record, mock_run_with_t
         ),
     ]
 
-    update_organisation_relations(orgs, MockContext())
+    update_organisation_relations(orgs, mock_cora_client)
 
-    mock_update_record.assert_called_once()
-    updated_organisation_xml = mock_update_record.call_args.args[0]
+    mock_cora_client.update_record.assert_called_once()
+    updated_organisation_xml = mock_cora_client.update_record.call_args.args[0].xml
 
-    print(pretty_print_xml(updated_organisation_xml))
     assert_equal_for_xml_and_xml_string(
         updated_organisation_xml,
         """
@@ -168,8 +165,8 @@ def test_one_child_with_a_parent_and_earlier(mock_update_record, mock_run_with_t
     )
 
 
-@patch("cora_to_cora.update_organisation_relations.update_record")
-def test_child_and_earlier_with_same_parent(mock_update_record, mock_run_with_threads):
+def test_child_and_earlier_with_same_parent(mock_run_with_threads):
+    mock_cora_client = Mock(CoraClient)
     orgs = [
         _create_mock_org(
             old_id="child-old",
@@ -185,11 +182,15 @@ def test_child_and_earlier_with_same_parent(mock_update_record, mock_run_with_th
         _create_mock_org(old_id="parent-old", new_id="parent-new"),
     ]
 
-    update_organisation_relations(orgs, MockContext())
+    update_organisation_relations(orgs, mock_cora_client)
 
-    assert mock_update_record.call_count == 2
-    updated_organisation_child_xml = mock_update_record.call_args_list[0].args[0]
-    updated_organisation_earlier_xml = mock_update_record.call_args_list[1].args[0]
+    assert mock_cora_client.update_record.call_count == 2
+    updated_organisation_child_xml = (
+        mock_cora_client.update_record.call_args_list[0].args[0].xml
+    )
+    updated_organisation_earlier_xml = (
+        mock_cora_client.update_record.call_args_list[1].args[0].xml
+    )
 
     assert_equal_for_xml_and_xml_string(
         updated_organisation_child_xml,
@@ -242,8 +243,7 @@ def test_child_and_earlier_with_same_parent(mock_update_record, mock_run_with_th
     )
 
 
-@patch("cora_to_cora.update_organisation_relations.update_record")
-def test_deep_tree(mock_update_record, mock_run_with_threads):
+def test_deep_tree(mock_run_with_threads):
     """
     top
         ├── child 1
@@ -254,6 +254,7 @@ def test_deep_tree(mock_update_record, mock_run_with_threads):
 
     """
 
+    mock_cora_client = Mock(CoraClient)
     orgs = [
         _create_mock_org(
             old_id="top_old",
@@ -286,15 +287,25 @@ def test_deep_tree(mock_update_record, mock_run_with_threads):
         ),
     ]
 
-    update_organisation_relations(orgs, MockContext())
+    update_organisation_relations(orgs, mock_cora_client)
 
-    assert mock_update_record.call_count == 5
+    assert mock_cora_client.update_record.call_count == 5
 
-    updated_organisation_0_xml = mock_update_record.call_args_list[0].args[0]
-    updated_organisation_1_xml = mock_update_record.call_args_list[1].args[0]
-    updated_organisation_2_xml = mock_update_record.call_args_list[2].args[0]
-    updated_organisation_3_xml = mock_update_record.call_args_list[3].args[0]
-    updated_organisation_4_xml = mock_update_record.call_args_list[4].args[0]
+    updated_organisation_0_xml = (
+        mock_cora_client.update_record.call_args_list[0].args[0].xml
+    )
+    updated_organisation_1_xml = (
+        mock_cora_client.update_record.call_args_list[1].args[0].xml
+    )
+    updated_organisation_2_xml = (
+        mock_cora_client.update_record.call_args_list[2].args[0].xml
+    )
+    updated_organisation_3_xml = (
+        mock_cora_client.update_record.call_args_list[3].args[0].xml
+    )
+    updated_organisation_4_xml = (
+        mock_cora_client.update_record.call_args_list[4].args[0].xml
+    )
     assert (
         updated_organisation_0_xml.findtext(
             "./data/organisation/related/organisation/linkedRecordId"
@@ -332,7 +343,7 @@ def _create_mock_org(
     new_id: str,
     parents: List[str] = [],
     earlier: List[str] = [],
-) -> Tuple[dict, ET.Element]:
+) -> Tuple[dict, CoraRecord]:
     old_org_children = [
         {
             "name": "recordInfo",
@@ -389,8 +400,9 @@ def _create_mock_org(
         }
     }
 
-    new_org = ET.fromstring(
-        f"""
+    new_org = CoraRecord(
+        ET.fromstring(
+            f"""
         <record>
             <data>
                 <organisation>
@@ -402,6 +414,7 @@ def _create_mock_org(
             </data>
         </record>
     """
+        )
     )
 
     return old_org, new_org
