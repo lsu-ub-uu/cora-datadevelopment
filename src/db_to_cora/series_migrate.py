@@ -13,6 +13,7 @@ def series_migrate(
     db_user: str,
     db_password: str,
     domain: str,
+    workers: int | None = None,
 ) -> int:
     classic_series = get_series(
         db_host=db_host,
@@ -40,6 +41,7 @@ def series_migrate(
                 new_relation_type="preceding",
             ),
         ],
+        workers=workers,
         apply=True,
     )
 

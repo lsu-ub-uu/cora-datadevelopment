@@ -71,6 +71,13 @@ def output_migrate(
             with_binaries,
             fedora_url,
         )
+    except CoraError as validation_error:
+        return OutputMigrationResult(
+            pid,
+            publication_type,
+            status="FAILED",
+            errors=[str(validation_error)],
+        )
 
     if apply:
         try:
@@ -220,6 +227,13 @@ def _dry_run_classic_quality_migration(
             publication_type,
             status="FAILED",
             errors=validation_error.errors,
+        )
+    except CoraError as validation_error:
+        return OutputMigrationResult(
+            pid,
+            publication_type,
+            status="FAILED",
+            errors=[str(validation_error)],
         )
     return OutputMigrationResult(
         pid,

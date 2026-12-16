@@ -11,6 +11,7 @@ def funders_migrate(
     db_name: str,
     db_user: str,
     db_password: str,
+    workers: int | None = None,
 ) -> int:
     classic_funders = get_funders(
         db_host=db_host,
@@ -25,6 +26,7 @@ def funders_migrate(
         record_type="diva-funder",
         source_records=classic_funders,
         transform_function=transform_funder,
+        workers=workers,
         apply=True,
     )
 

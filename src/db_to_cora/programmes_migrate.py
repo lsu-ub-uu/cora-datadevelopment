@@ -13,6 +13,7 @@ def programmes_migrate(
     db_user: str,
     db_password: str,
     domain: str,
+    workers: int | None = None,
 ) -> int:
     classic_programmes = get_programmes(
         db_host=db_host,
@@ -40,6 +41,7 @@ def programmes_migrate(
                 new_relation_type="earlier",
             ),
         ],
+        workers=workers,
         apply=True,
     )
 

@@ -8,6 +8,7 @@ from cora_python_client import (
     CoraConflictError,
     CoraError,
     CoraRecord,
+    CoraTransportError,
     CoraValidationError,
 )
 from fedora_to_cora.output_migrate import (
@@ -1104,3 +1105,24 @@ def test_returns_failure_when_transform_to_cora_raises_exception(
     assert result.cora_id is None
     assert result.relations == []
     mock_transform.assert_called_once_with(source_record, mock_cora_client)
+
+
+@patch("fedora_to_cora.output_migrate.transform_to_cora_output")
+@patch("fedora_to_cora.output_migrate.validate_xml")
+def test_returns_failure_when_validation_request_fails(
+    mock_validate_xml, mock_transform
+):
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.validate_record.side_effect = CoraTransportError(
+        "Connection failed"
+    )
+    mock_transform.return_value = ET.Element("output")
+
+    result = output_migrate(
+        ET.fromstring("<publication><pid>pid:1</pid></publication>"),
+        mock_cora_client,
+    )
+
+    assert result.status == "FAILED"
+    assert result.errors == ["CoraTransportError: Connection failed"]
+    mock_cora_client.create_record.assert_not_called()

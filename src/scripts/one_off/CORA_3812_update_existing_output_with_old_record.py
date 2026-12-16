@@ -27,7 +27,7 @@ def main():
 
     cora_client = CoraClient(args.cora_url)
     cora_client.login_with_app_token(login_id=args.login_id, app_token=args.app_token)
-    logger.info(f"==== system={args.system} ====")
+    logger.info(f"==== Cora URL={args.cora_url} ====")
 
     fix_records(
         cora_client, apply=args.apply, xml_dir=args.xml_dir, workers=args.workers

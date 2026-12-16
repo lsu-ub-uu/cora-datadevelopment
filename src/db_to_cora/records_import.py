@@ -8,7 +8,6 @@ from cora_python_client import (
     CoraConflictError,
     CoraError,
     CoraRecord,
-    CoraValidationError,
 )
 from common.threads import run_with_threads
 from db_to_cora.update_relations import RelationMapping, update_relations
@@ -47,6 +46,7 @@ def records_import(
             source_records,
             transform_function,
             cora_client,
+            workers,
         )
 
 
@@ -85,6 +85,8 @@ def apply_import(
                     f"Record with old id {old_id} already exists. Skipping creation."
                 )
                 return source_record, None
+            logger.error(f"Failed to create record with old id {old_id}: {e}")
+            raise
         except CoraError as e:
             logger.error(f"Failed to create record with old id {old_id}: {e}")
             raise e
@@ -133,5 +135,5 @@ def _validate_record(record: ET.Element, record_type: str, cora_client: CoraClie
     try:
         cora_client.validate_record(record, record_type=record_type)
         return True, None
-    except CoraValidationError as e:
+    except CoraError as e:
         return False, str(e)

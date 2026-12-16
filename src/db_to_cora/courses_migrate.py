@@ -13,6 +13,7 @@ def courses_migrate(
     db_user: str,
     db_password: str,
     domain: str,
+    workers: int | None = None,
 ) -> int:
     classic_courses = get_courses(
         db_host=db_host,
@@ -40,6 +41,7 @@ def courses_migrate(
                 new_relation_type="earlier",
             ),
         ],
+        workers=workers,
         apply=True,
     )
 

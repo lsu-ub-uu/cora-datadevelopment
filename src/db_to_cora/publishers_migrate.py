@@ -12,6 +12,7 @@ def publishers_migrate(
     db_name: str,
     db_user: str,
     db_password: str,
+    workers: int | None = None,
 ) -> int:
     classic_publishers = get_publishers(
         db_host=db_host,
@@ -26,6 +27,7 @@ def publishers_migrate(
         record_type="diva-publisher",
         source_records=classic_publishers,
         transform_function=transform_publisher,
+        workers=workers,
         apply=True,
     )
 

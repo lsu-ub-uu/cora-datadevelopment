@@ -120,3 +120,21 @@ def test_app_token_default_is_not_shown_in_help():
 
     assert parser.parse_args([]).app_token == "test-token"
     assert "test-token" not in parser.format_help()
+
+
+def test_environment_defaults_are_read_after_environment_loading(monkeypatch):
+    monkeypatch.setenv("CORA_URL", "https://cora.example")
+    monkeypatch.setenv("CORA_WORKERS", "7")
+
+    parser = create_argument_parser(
+        "Environment test",
+        {
+            "--cora-url": common_arguments["--cora-url"],
+            "--workers": common_arguments["--workers"],
+        },
+    )
+
+    args = parser.parse_args([])
+
+    assert args.cora_url == "https://cora.example"
+    assert args.workers == 7

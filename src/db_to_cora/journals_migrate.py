@@ -11,6 +11,7 @@ def journals_migrate(
     db_name: str,
     db_user: str,
     db_password: str,
+    workers: int | None = None,
 ) -> int:
     classic_journals = get_journals(
         db_host=db_host,
@@ -25,6 +26,7 @@ def journals_migrate(
         record_type="diva-journal",
         source_records=classic_journals,
         transform_function=transform_journal,
+        workers=workers,
         apply=True,
     )
 

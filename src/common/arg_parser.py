@@ -1,6 +1,6 @@
 import argparse
-from typing import TypedDict, Any, Literal
 import os
+from typing import TypedDict, Any, Literal
 
 from common.environment import load_environment
 
@@ -27,6 +27,7 @@ class ArgumentConfig(RequiredArgumentConfig, total=False):
         "count",
         "version",
     ]
+    default_env: str
 
 
 class ArgParserSpec(TypedDict):
@@ -46,6 +47,12 @@ def create_argument_parser(
 
     for name, config in arguments.items():
         config = config.copy()
+        default_env_name = config.pop("default_env", None)
+        if default_env_name is not None:
+            env_default = os.getenv(default_env_name)
+            config["default"] = env_default
+            if env_default is not None:
+                config["required"] = False
         if (
             name != "--app-token"
             and "default" in config
@@ -61,20 +68,20 @@ common_arguments: dict[str, ArgumentConfig] = {
     "--xml-path": {
         "help": "Path to the XML file containing source data",
         "required": False,
-        "default": os.getenv("XML_PATH"),
+        "default_env": "XML_PATH",
     },
     "--cora-url": {
         "help": "Base URL for the target Cora system",
         "required": True,
-        "default": os.getenv("CORA_URL"),
+        "default_env": "CORA_URL",
     },
     "--login-id": {
         "help": "Login ID for authentication",
-        "default": os.getenv("CORA_LOGIN_ID"),
+        "default_env": "CORA_LOGIN_ID",
     },
     "--app-token": {
         "help": "Application token for authentication",
-        "default": os.getenv("CORA_APP_TOKEN"),
+        "default_env": "CORA_APP_TOKEN",
     },
     "--apply": {
         "help": "Apply changes to the Cora system (dry run if not present)",
@@ -83,7 +90,8 @@ common_arguments: dict[str, ArgumentConfig] = {
     "--workers": {
         "help": "Number of worker threads for processing",
         "type": int,
-        "default": os.getenv("WORKERS"),
+        "default": 16,
+        "default_env": "CORA_WORKERS",
     },
 }
 
@@ -94,31 +102,31 @@ cora_url_argument: dict[str, ArgumentConfig] = {
 classic_arguments: dict[str, ArgumentConfig] = {
     "--fedora-url": {
         "help": "Base URL for Classic Fedora service",
-        "default": os.getenv("FEDORA_URL"),
+        "default_env": "FEDORA_URL",
     },
     "--solr-url": {
         "help": "Base URL for Classic Solr service",
-        "default": os.getenv("SOLR_URL"),
+        "default_env": "SOLR_URL",
     },
     "--db-host": {
         "help": "Classic database host",
-        "default": os.getenv("DB_HOST"),
+        "default_env": "DB_HOST",
     },
     "--db-port": {
         "help": "Classic database port",
         "type": int,
-        "default": os.getenv("DB_PORT"),
+        "default_env": "DB_PORT",
     },
     "--db-name": {
         "help": "Classic database name",
-        "default": os.getenv("DB_NAME"),
+        "default_env": "DB_NAME",
     },
     "--db-user": {
         "help": "Classic database user",
-        "default": os.getenv("DB_USER"),
+        "default_env": "DB_USER",
     },
     "--db-password": {
         "help": "Classic database password",
-        "default": os.getenv("DB_PASSWORD"),
+        "default_env": "DB_PASSWORD",
     },
 }
