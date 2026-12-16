@@ -1,13 +1,10 @@
 import logging
-import xml.etree.ElementTree as ET
 from common.threads import run_with_threads
 from common.xml_utils import create_text, pretty_print_xml, create_group
 from common.logging_config import configure_logging
 from common.environment import load_environment
-from cora.context import Context, CoraContext
-from cora.list_records import list_records
+from cora_python_client import CoraClient, CoraError, CoraRecord
 from common.arg_parser import create_argument_parser, common_arguments
-from cora.update import update_record
 
 logger = logging.getLogger(__name__)
 
@@ -24,37 +21,35 @@ def main():
     configure_logging()
 
     logger.info("==== Begin updating diva-output subject authority model ====")
-    context = CoraContext(
-        args.system, args.login_id, args.app_token, cora_url=args.cora_url
-    )
-    logger.info(f"==== system={context.get_system()} ====")
+    cora_client = CoraClient(args.cora_url)
+    cora_client.login_with_app_token(login_id=args.login_id, app_token=args.app_token)
+    logger.info(f"==== system={args.system} ====")
 
-    fix_records(context)
+    fix_records(cora_client, workers=args.workers)
 
 
-def fix_records(context: Context):
-    output_records = list_records(context, "diva-output")
-    logger.info(f"Number of diva-output records: {len(output_records)}")
+def fix_records(cora_client: CoraClient, workers: int):
+    output_record_list = cora_client.list_records(record_type="diva-output")
+    logger.info(f"Number of diva-output records: {len(output_record_list.records)}")
 
     results = run_with_threads(
-        output_records,
-        lambda record: _fix_record(record, context),
-        context.get_workers(),
+        output_record_list.records,
+        lambda record: _fix_record(record, cora_client),
+        workers,
         "Updating diva-output records",
     )
 
     _log_summary(
-        len(output_records),
+        len(output_record_list.records),
         updated=results.count("updated"),
         failed=results.count("failed"),
         skipped=results.count("skipped"),
     )
 
 
-def _fix_record(record: ET.Element, context: Context):
-    record_id = record.findtext("./data/output/recordInfo/id")
-    output = record.find("./data/output")
-    assert output is not None, "Output element not found in record"
+def _fix_record(record: CoraRecord, cora_client: CoraClient):
+    record_id = record.id
+    output = record.data_group
 
     subject = output.find("./subject[@authority='diva']")
     if subject is None:
@@ -88,9 +83,13 @@ def _fix_record(record: ET.Element, context: Context):
         assert new_subject is not None, "Failed to create new subject element"
         output.append(new_subject)
 
-    logger.debug(f"Transformed record {record_id}: {pretty_print_xml(record)}")
-    result = update_record(record, context)
-    return "updated" if result.success else "failed"
+    logger.debug(f"Transformed record {record_id}: {pretty_print_xml(record.xml)}")
+    try:
+        cora_client.update_record(record)
+        return "updated"
+    except CoraError as error:
+        logger.error(f"Failed to update record {record_id}: {error}")
+        return "failed"
 
 
 def _log_summary(total: int, updated: int, failed: int, skipped: int):

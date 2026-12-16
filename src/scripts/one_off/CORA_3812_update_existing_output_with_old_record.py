@@ -7,9 +7,7 @@ from common.logging_config import configure_logging
 from common.arg_parser import create_argument_parser, common_arguments
 from common.threads import run_with_threads
 from common.xml_utils import pretty_print_xml
-from cora.context import Context, CoraContext
-from cora.list_records import list_records
-from cora.update import update_record
+from cora_python_client import CoraClient, CoraError, CoraRecord
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
 from fedora_to_cora.migrate_old_record import (
     old_record_migrate,
@@ -27,26 +25,27 @@ def main():
     if not args.apply:
         logger.info("Running in dry-run mode (no changes will be applied)")
 
-    context = CoraContext(
-        args.system, args.login_id, args.app_token, cora_url=args.cora_url
+    cora_client = CoraClient(args.cora_url)
+    cora_client.login_with_app_token(login_id=args.login_id, app_token=args.app_token)
+    logger.info(f"==== system={args.system} ====")
+
+    fix_records(
+        cora_client, apply=args.apply, xml_dir=args.xml_dir, workers=args.workers
     )
-    logger.info(f"==== system={context.get_system()} ====")
-
-    fix_records(context, apply=args.apply, xml_dir=args.xml_dir)
 
 
-def fix_records(context: Context, apply: bool, xml_dir: str):
-    output_records = list_records(context, "diva-output")
-    logger.info(f"Number of diva-output records: {len(output_records)}")
+def fix_records(cora_client: CoraClient, apply: bool, xml_dir: str, workers: int):
+    output_record_list = cora_client.list_records(record_type="diva-output")
+    logger.info(f"Number of diva-output records: {len(output_record_list.records)}")
 
     results = run_with_threads(
-        output_records,
-        lambda record: fix_record(record, context, apply, xml_dir),
-        context.get_workers(),
+        output_record_list.records,
+        lambda record: fix_record(record, cora_client, apply, xml_dir),
+        workers,
         "Updating diva-output records",
     )
     _log_summary(
-        len(output_records),
+        len(output_record_list.records),
         updated=results.count("updated"),
         failed=results.count("failed"),
         skipped=results.count("skipped"),
@@ -54,14 +53,16 @@ def fix_records(context: Context, apply: bool, xml_dir: str):
     )
 
 
-def fix_record(record: ET.Element, context: Context, apply: bool, xml_dir: str) -> str:
-    output = record.find("./data/output")
-    assert output is not None, "output should not be None"
+def fix_record(
+    record: CoraRecord, cora_client: CoraClient, apply: bool, xml_dir: str
+) -> str:
+    output = record.data_group
 
     old_id = output.findtext("./recordInfo/oldId")
     if old_id is None:
         logger.info(
-            f"old_id is missing in the output record with id {record.findtext('./data/output/recordInfo/id')}"
+            f"old_id is missing in the output record with id "
+            f"{output.findtext('./recordInfo/id')}"
         )
         return "skipped"
 
@@ -79,7 +80,7 @@ def fix_record(record: ET.Element, context: Context, apply: bool, xml_dir: str) 
         )
         return "updated"
 
-    migration_result = old_record_migrate(old_record_xml, context)
+    migration_result = old_record_migrate(old_record_xml, cora_client)
     if migration_result.status == "FAILED":
         logger.error(
             f"Failed to create old record for {old_id}: {migration_result.error}"
@@ -88,15 +89,17 @@ def fix_record(record: ET.Element, context: Context, apply: bool, xml_dir: str) 
     record_id = migration_result.cora_old_record_id
     if migration_result.status == "SKIPPED":
         record_id = get_cora_id_by_old_id(
-            old_id, record_type="diva-oldRecord", context=context
+            old_id, record_type="diva-oldRecord", cora_client=cora_client
         )
     assert record_id is not None, "Created old record should have an ID"
 
     update_record_info_with_old_record_link(record_id, output)
-    result = update_record(record, context)
-    if not result.success:
+    try:
+        cora_client.update_record(record)
+    except CoraError as error:
         logger.error(
-            f"Failed to update record {old_id} with data\n\n: {pretty_print_xml(record)}"
+            f"Failed to update record {old_id} with data\n\n: "
+            f"{pretty_print_xml(record.xml)}\nError: {error}"
         )
         return "failed"
 

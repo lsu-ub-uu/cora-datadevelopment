@@ -1,20 +1,9 @@
-import xml.etree.ElementTree as ET
 import logging
-from pathlib import Path
-from common.common_data import create_record_link, read_source_xml
 from common.environment import load_environment
 from common.logging_config import configure_logging
 from common.arg_parser import create_argument_parser, common_arguments
 from common.threads import run_with_threads
-from common.xml_utils import pretty_print_xml
-from cora.get_record import get_record
-from cora.context import Context, CoraContext
-from cora.list_records import list_records
-from cora.update import update_record
-from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
-from fedora_to_cora.migrate_old_record import (
-    old_record_migrate,
-)
+from cora_python_client import CoraClient, CoraError, CoraRecord
 
 logger = logging.getLogger(__name__)
 
@@ -26,52 +15,54 @@ def main():
     configure_logging()
     logger.info("==== Begin updating diva-oldRecord with oldRecord recordLink ====")
 
-    context = CoraContext(
-        args.system, args.login_id, args.app_token, cora_url=args.cora_url
-    )
-    logger.info(f"==== system={context.get_system()} ====")
+    cora_client = CoraClient(args.cora_url)
+    cora_client.login_with_app_token(login_id=args.login_id, app_token=args.app_token)
+    logger.info(f"==== system={args.system} ====")
 
-    fix_records(context)
+    fix_records(cora_client, workers=args.workers)
 
 
-def fix_records(context: Context):
-    old_records = list_records(context, "diva-oldRecord")
-    logger.info(f"Number of diva-oldRecord records: {len(old_records)}")
+def fix_records(cora_client: CoraClient, workers: int):
+    old_record_list = cora_client.list_records(record_type="diva-oldRecord")
+    logger.info(f"Number of diva-oldRecord records: {len(old_record_list.records)}")
 
     results = run_with_threads(
-        old_records,
-        lambda record: fix_record(record, context),
-        context.get_workers(),
+        old_record_list.records,
+        lambda record: fix_record(record, cora_client),
+        workers,
         "Updating diva-oldRecord records",
     )
     _log_summary(
-        len(old_records),
+        len(old_record_list.records),
         updated=results.count("updated"),
         failed=results.count("failed"),
         skipped=results.count("skipped"),
     )
 
 
-def fix_record(record: ET.Element, context: Context) -> str:
+def fix_record(record: CoraRecord, cora_client: CoraClient) -> str:
 
-    binary_record_id = record.findtext("./data/oldRecord/record/linkedRecordId")
+    binary_record_id = record.data_group.findtext("./record/linkedRecordId")
     if not binary_record_id:
         logger.warning("Skipping record: linkedRecordId is missing")
         return "skipped"
 
     try:
-        binary = get_record(context, "binary", binary_record_id)
-    except Exception as e:
+        binary = cora_client.get_record(
+            record_type="binary", record_id=binary_record_id
+        )
+    except CoraError as e:
         logger.error(f"Failed to get binary record: {e}")
         return "failed"
 
-    visibility = binary.find("./data/binary/recordInfo/visibility")
+    visibility = binary.data_group.find("./recordInfo/visibility")
     assert visibility is not None, "visibility should not be None"
     visibility.text = "unpublished"
 
-    result = update_record(binary, context)
-    if not result.success:
-        logger.error("Failed to update binary record")
+    try:
+        cora_client.update_record(binary)
+    except CoraError as error:
+        logger.error(f"Failed to update binary record: {error}")
         return "failed"
 
     return "updated"

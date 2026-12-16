@@ -3,12 +3,7 @@ from common.arg_parser import create_argument_parser, common_arguments
 from common.environment import load_environment
 from common.logging_config import configure_logging
 from common.threads import run_with_threads
-from cora.delete_record import delete_record
-from cora.create import create_record, is_success_result
-from cora.get_incoming_links import get_incoming_links
-from cora.context import CoraContext, Context
-from cora.get_record import get_record
-from cora.update import update_record
+from cora_python_client import CoraClient, CoraError, CoraRecord
 
 unique_constraint_paths = [
     "./data/*/recordInfo/oldId",
@@ -27,104 +22,114 @@ def main():
     print("Updating record links...")
     args = _parse_args()
     configure_logging()
-    context = CoraContext(
-        args.system, args.login_id, args.app_token, cora_url=args.cora_url
-    )
+    cora_client = CoraClient(args.cora_url)
+    cora_client.login_with_app_token(login_id=args.login_id, app_token=args.app_token)
 
-    original_record = get_record(context, args.record_type, args.old_record_id)
+    original_record = cora_client.get_record(
+        record_type=args.record_type, record_id=args.old_record_id
+    )
     record_copy = _copy_as_new_without_record_info_id(original_record)
 
     removed_unique_constraints = _remove_and_remember_unique_constraints(
         record_copy, unique_constraint_paths
     )
-    old_id = original_record.findtext("./data/*/recordInfo/oldId")
+    old_id = original_record.data_group.findtext("./recordInfo/oldId")
 
     print(f"Fetched original record with old ID {old_id}")
     assert old_id is not None, "Old ID not found in original record"
 
     print("Creating copy of original record with new ID...")
-    new_record_data = record_copy.find("./data/*")
+    new_record_data = record_copy.data_group
     assert new_record_data is not None, "New record data not found"
-    create_result = create_record(
-        new_record_data, record_type=args.record_type, context=context
-    )
-
-    if not is_success_result(create_result):
-        print("Failed to create new record:", create_result.error)
+    try:
+        new_record = cora_client.create_record(
+            new_record_data, record_type=args.record_type
+        )
+    except CoraError as error:
+        print("Failed to create new record:", error)
         return
 
-    print("New record created with ID:", create_result.record_id)
-    new_record_id = create_result.record_id
+    print("New record created with ID:", new_record.id)
+    new_record_id = new_record.id
 
     print("Fetching incoming links to the original record...")
-    incoming_links = get_incoming_links(context, args.record_type, args.old_record_id)
+    incoming_links = cora_client.get_incoming_links(original_record).records
     assert all(
-        link.findtext("./from/linkedRecordType") == "diva-output"
+        link.from_record_type == "diva-output"
         for link in incoming_links
     ), "Not all incoming links are diva-output"
 
     print("Found", len(incoming_links), "incoming links from diva-output records")
 
     output_record_ids = [
-        link.findtext("./from/linkedRecordId") for link in incoming_links
+        link.from_record_id for link in incoming_links
     ]
 
     results = run_with_threads(
         output_record_ids,
         lambda record_id: _update_diva_output(
-            context, record_id, args.old_record_id, new_record_id, args.record_link_path
+            cora_client,
+            record_id,
+            args.old_record_id,
+            new_record_id,
+            args.record_link_path,
         ),
-        context.get_workers(),
+        args.workers,
         "Updating diva-output records",
     )
 
     print(
-        f"Finished updating links. {sum(result.success for result in results)} out of {len(results)} records updated successfully."
+        f"Finished updating links. {sum(error is None for _, error in results)} out of "
+        f"{len(results)} records updated successfully."
     )
 
-    for result in results:
-        if not result.success:
-            print("Failed to update diva-output record:", result.error)
+    for _, error in results:
+        if error is not None:
+            print("Failed to update diva-output record:", error)
 
     print("Deleting original record...")
-    delete_record(
-        record_type=args.record_type, record_id=args.old_record_id, context=context
-    )
+    cora_client.delete_record(original_record)
 
     print("Restoring unique constraint values to new record...")
-    new_record = get_record(context, args.record_type, new_record_id)
+    new_record = cora_client.get_record(
+        record_type=args.record_type, record_id=new_record_id
+    )
     _restore_removed_unique_constraints(new_record, removed_unique_constraints)
-    update_result = update_record(new_record, context)
-    if update_result.success:
+    try:
+        cora_client.update_record(new_record)
         print("Successfully updated new record with removed unique constraint values")
-    else:
+    except CoraError as error:
         print(
             "Failed to update new record with removed unique constraint values:",
-            update_result.error,
+            error,
         )
 
     print("Record link update process completed.")
 
 
 def _update_diva_output(
-    context: Context,
+    cora_client: CoraClient,
     output_id: str,
     old_record_id: str,
     new_record_id: str,
     record_link_path: str,
 ):
-    record = get_record(context, "diva-output", output_id)
-    for link in record.findall(record_link_path):
+    record = cora_client.get_record(record_type="diva-output", record_id=output_id)
+    for link in record.xml.findall(record_link_path):
         if link.text == old_record_id:
             link.text = new_record_id
 
-    return update_record(record, context)
+    try:
+        cora_client.update_record(record)
+        return True, None
+    except CoraError as error:
+        return False, error
 
 
-def _copy_as_new_without_record_info_id(record):
-    record_copy = deepcopy(record)
+def _copy_as_new_without_record_info_id(record: CoraRecord) -> CoraRecord:
+    record_copy = CoraRecord(deepcopy(record.xml))
 
-    copied_record_info = record_copy.find("./data/*/recordInfo")
+    copied_record_info = record_copy.data_group.find("./recordInfo")
     assert copied_record_info is not None, "Copied record info not found"
 
     for tag in ("id", "type", "createdBy", "tsCreated", "updated"):
@@ -135,14 +140,14 @@ def _copy_as_new_without_record_info_id(record):
     return record_copy
 
 
-def _remove_and_remember_unique_constraints(record, paths):
+def _remove_and_remember_unique_constraints(record: CoraRecord, paths):
     removed_elements_by_path = {}
 
     for path in paths:
         parent_path, tag = path.rsplit("/", 1)
         removed_elements = []
 
-        for parent_index, parent in enumerate(record.findall(parent_path)):
+        for parent_index, parent in enumerate(record.xml.findall(parent_path)):
             for element in list(parent.findall(tag)):
                 removed_elements.append((parent_index, deepcopy(element)))
                 parent.remove(element)
@@ -152,13 +157,13 @@ def _remove_and_remember_unique_constraints(record, paths):
     return removed_elements_by_path
 
 
-def _restore_removed_unique_constraints(record, removed_elements_by_path):
+def _restore_removed_unique_constraints(record: CoraRecord, removed_elements_by_path):
     for path, removed_elements in removed_elements_by_path.items():
         if not removed_elements:
             continue
 
         parent_path, _ = path.rsplit("/", 1)
-        parents = record.findall(parent_path)
+        parents = record.xml.findall(parent_path)
         assert parents, f"Parent path not found for restoring removed elements: {path}"
 
         for parent_index, element in removed_elements:

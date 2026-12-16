@@ -4,7 +4,6 @@ import xml.etree.ElementTree as ET
 from cora_python_client import CoraClient, CoraRecord, CoraRecordList
 
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 from scripts.one_off.CORA_3835_update_binaries_with_status import fix_records
 
 
