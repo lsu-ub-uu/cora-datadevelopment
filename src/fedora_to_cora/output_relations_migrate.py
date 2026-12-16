@@ -1,10 +1,8 @@
-from common.xml_utils import create_group, create_text
-from fedora_to_cora.output_migration_result import OutputMigrationResult
+from common.xml_utils import create_group
+from fedora_to_cora.output_migration_result import OutputMigrationResult, OutputRelation
 from typing import Literal
-from cora.context import Context
+from cora_python_client import CoraClient, CoraRecord
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
-from cora.update import update_record
-from cora.get_record import get_record
 from common.common_data import create_record_link
 
 
@@ -23,7 +21,7 @@ class OutputRelationMigrationResult:
 
 
 def migrate_output_relations(
-    output_migration_result: OutputMigrationResult, context: Context
+    output_migration_result: OutputMigrationResult, cora_client: CoraClient
 ) -> OutputRelationMigrationResult:
     if len(output_migration_result.relations) == 0:
         return OutputRelationMigrationResult(
@@ -36,9 +34,13 @@ def migrate_output_relations(
     assert output_migration_result.cora_id is not None
 
     try:
-        result = get_record(context, "diva-output", output_migration_result.cora_id)
-        updated_xml = _add_relations(result, output_migration_result.relations, context)
-        _try_to_update_record(updated_xml, context=context)
+        cora_record = cora_client.get_record(
+            record_type="diva-output", record_id=output_migration_result.cora_id
+        )
+        updated_record = _add_relations(
+            cora_record, output_migration_result.relations, cora_client
+        )
+        cora_client.update_record(updated_record)
     except Exception as e:
         return OutputRelationMigrationResult(
             status="FAILED",
@@ -55,26 +57,30 @@ def migrate_output_relations(
     )
 
 
-def _add_relations(record_xml, relations, context: Context):
-    xml_relations = _transform_relations(relations, context)
+def _add_relations(
+    record: CoraRecord, relations: list[OutputRelation], cora_client: CoraClient
+):
+    xml_relations = _transform_relations(relations, cora_client)
     for rel in xml_relations:
-        record_xml.find("./data/output").append(rel)
-    return record_xml
+        record.data_group.append(rel)
+    return record
 
 
-def _transform_relations(relations, context: Context):
+def _transform_relations(relations: list[OutputRelation], cora_client: CoraClient):
     return [
-        _transform_relation(relation, context, repeat_id=str(index))
+        _transform_relation(relation, cora_client, repeat_id=str(index))
         for index, relation in enumerate(relations)
     ]
 
 
-def _transform_relation(relation, context: Context, repeat_id: str):
+def _transform_relation(
+    relation: OutputRelation, cora_client: CoraClient, repeat_id: str
+):
     relation_cora_id = get_cora_id_by_old_id(
-        relation.pid, record_type="diva-output", context=context
+        relation.pid, record_type="diva-output", cora_client=cora_client
     )
 
-    return create_group(
+    relation_xml = create_group(
         "related",
         type="constituent" if relation.type == "constituent" else None,
         repeatId=repeat_id,
@@ -84,9 +90,5 @@ def _transform_relation(relation, context: Context, repeat_id: str):
             )
         ],
     )
-
-
-def _try_to_update_record(updated_xml, context: Context):
-    result = update_record(updated_xml, context=context)
-    if not result.success:
-        raise Exception(f"Failed to update record: {result.error}")
+    assert relation_xml is not None
+    return relation_xml

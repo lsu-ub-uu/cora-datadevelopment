@@ -1,9 +1,9 @@
 from typing import Tuple
 import json
 import logging
+from cora_python_client import CoraClient, CoraConflictError, CoraRecord
 import requests
 from common.threads import run_with_threads
-from cora.create import create_record, is_success_result
 from cora_to_cora.transform_organisation import transform_organisation
 from cora_to_cora.update_organisation_relations import update_organisation_relations
 from cora.cora_json_utils import (
@@ -12,7 +12,6 @@ from cora.cora_json_utils import (
     get_linked_record_id_with_name_in_data,
 )
 import xml.etree.ElementTree as ET
-from cora.context import Context, CoraContext
 
 logger = logging.getLogger(__name__)
 
@@ -73,8 +72,10 @@ VALID_ORGANISATION_DOMAINS = frozenset(
 )
 
 
-def organisations_migrate(context: Context, domain: str | None = None):
-    old_organisations = _get_old_cora_organisations(context, domain)
+def organisations_migrate(
+    cora_client: CoraClient, domain: str | None = None, workers: int = 1
+):
+    old_organisations = _get_old_cora_organisations(domain)
 
     if len(old_organisations) == 0:
         logger.info("No organisations found to migrate from old Cora system.")
@@ -84,39 +85,35 @@ def organisations_migrate(context: Context, domain: str | None = None):
         f"Found {len(old_organisations)} organisations to migrate from old Cora system."
     )
 
-    organisation_migration_pairs: list[Tuple[dict, ET.Element]] = []
+    organisation_migration_pairs: list[Tuple[dict, CoraRecord]] = []
 
     def transform_and_create_organisation(old_org: dict):
         new_org = transform_organisation(old_org)
-        created_org = create_record(
-            new_org, record_type="diva-organisation", context=context
-        )
-        if not is_success_result(created_org):
-            if created_org.error and "status 409" in created_org.error:
-                logger.info(
-                    f"Skipping organisation with old ID {new_org.findtext('./recordInfo/oldId')}: already exists in the system."
-                )
-                return
+
+        try:
+            created_org = cora_client.create_record(
+                new_org, record_type="diva-organisation"
+            )
+        except CoraConflictError:
             logger.info(
-                f"Failed to create organisation for old ID {new_org.findtext('./recordInfo/oldId')}: {created_org.error}"
+                f"Skipping organisation with old ID {new_org.findtext('./recordInfo/oldId')}: already exists in the system."
             )
-            raise Exception(
-                f"Aborting migration due to create record failure for old ID {new_org.findtext('./recordInfo/oldId')}: {created_org.error}"
-            )
-        organisation_migration_pairs.append((old_org, created_org.response_data))
+            return
+
+        organisation_migration_pairs.append((old_org, created_org))
 
     run_with_threads(
         old_organisations,
         transform_and_create_organisation,
-        workers=context.get_workers(),
+        workers=workers,
         desc="Transforming and creating organisations",
     )
 
-    update_organisation_relations(organisation_migration_pairs, context)
+    update_organisation_relations(organisation_migration_pairs, cora_client, workers)
     return len(organisation_migration_pairs)
 
 
-def _get_old_cora_organisations(context, domain: str | None = None):
+def _get_old_cora_organisations(domain: str | None = None):
     search_term = {"name": "organisationGeneralSearchTerm", "value": "*"}
     if domain is not None:
         search_term = {"name": "divaOrganisationDomainSearchTerm", "value": domain}

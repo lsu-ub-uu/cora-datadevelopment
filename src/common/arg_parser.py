@@ -68,11 +68,6 @@ common_arguments: dict[str, ArgumentConfig] = {
         "required": True,
         "default": os.getenv("CORA_URL"),
     },
-    "--system": {
-        "help": "Cora system to connect to (e.g., 'preview', 'production')",
-        "type": str,
-        "default": os.getenv("CORA_SYSTEM"),
-    },
     "--login-id": {
         "help": "Login ID for authentication",
         "default": os.getenv("CORA_LOGIN_ID"),

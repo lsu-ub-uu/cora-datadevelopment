@@ -1,98 +1,61 @@
+from cora_python_client import CoraClient, CoraError, CoraRecord, CoraRecordList
+from common.test_helper import assert_equal_for_xml_and_xml_string
+from fedora_to_cora.output_migration_result import OutputMigrationResult, OutputRelation
 from fedora_to_cora.output_relations_migrate import (
     migrate_output_relations,
-    OutputRelationMigrationResult,
 )
-from fedora_to_cora.output_migration_result import OutputMigrationResult, OutputRelation
-from cora.update import UpdateRecordResult
-from unittest.mock import patch
+from cora.get_cora_id_by_old_id import _cache
+from unittest.mock import Mock
 import xml.etree.ElementTree as ET
-from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
+
+
+def create_output_record(record_id: str = "123") -> CoraRecord:
+    return CoraRecord(ET.fromstring(f"""
+        <record>
+            <data>
+                <output>
+                    <recordInfo>
+                        <id>{record_id}</id>
+                    </recordInfo>
+                </output>
+            </data>
+        </record>
+    """))
+
+
+def create_search_response(record_id: str) -> CoraRecordList:
+    return CoraRecordList([CoraRecord(ET.fromstring(f"""
+        <record>
+            <data>
+                <output>
+                    <recordInfo>
+                        <id>{record_id}</id>
+                    </recordInfo>
+                </output>
+            </data>
+        </record>
+    """))])
 
 
 def test_no_relations():
+    mock_cora_client = Mock(CoraClient)
     output_migration_result = OutputMigrationResult(
         status="SUCCESS", pid="diva2:123456", cora_id="123", errors=[], relations=[]
     )
-    result = migrate_output_relations(output_migration_result, MockContext())
+
+    result = migrate_output_relations(output_migration_result, mock_cora_client)
+
     assert result.status == "NO_RELATIONS"
     assert result.pid == "diva2:123456"
     assert result.cora_id == "123"
 
 
-@patch("fedora_to_cora.output_relations_migrate.get_cora_id_by_old_id")
-@patch("fedora_to_cora.output_relations_migrate.get_record")
-@patch("fedora_to_cora.output_relations_migrate.update_record")
-def test_migrates_output_constituent_relation(
-    mock_update_cora_record, mock_get_cora_record, mock_get_cora_id_by_old_id
-):
-    output_migration_result = OutputMigrationResult(
-        status="SUCCESS",
-        pid="diva2:123456",
-        cora_id="123",
-        errors=[],
-        relations=[OutputRelation(type="constituent", pid="diva2:654321")],
-    )
+def test_migrates_output_related_relation():
+    _cache.clear()
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.return_value = create_output_record()
+    mock_cora_client.search_records.return_value = create_search_response("456")
 
-    mock_get_cora_record.side_effect = lambda context, record_type, record_id: (
-        ET.fromstring("""
-            <record>
-                <data>
-                    <output>
-                        <recordInfo>
-                            <id>123</id>
-                        </recordInfo>
-                    </output>
-                </data>
-            </record>
-    """) if record_type == "diva-output" and record_id == "123" else None
-    )
-
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, record_type, context: (
-        "456" if old_id == "diva2:654321" else None
-    )
-
-    mock_update_cora_record.return_value = UpdateRecordResult(success=True)
-
-    result = migrate_output_relations(output_migration_result, MockContext())
-
-    assert result.status == "UPDATED"
-    assert result.pid == "diva2:123456"
-    assert result.cora_id == "123"
-
-    assert mock_get_cora_record.call_count == 1
-    assert mock_get_cora_id_by_old_id.call_count == 1
-    assert mock_update_cora_record.call_count == 1
-
-    updated_xml = mock_update_cora_record.call_args[0][0]
-    assert_equal_for_xml_and_xml_string(
-        updated_xml,
-        """
-            <record>
-                <data>
-                    <output>
-                        <recordInfo>
-                            <id>123</id>
-                        </recordInfo>
-                        <related type="constituent" repeatId="0">
-                            <output>
-                                <linkedRecordType>diva-output</linkedRecordType>
-                                <linkedRecordId>456</linkedRecordId>
-                            </output>
-                        </related>
-                    </output>
-                </data>
-            </record>
-    """,
-    )
-
-
-@patch("fedora_to_cora.output_relations_migrate.get_cora_id_by_old_id")
-@patch("fedora_to_cora.output_relations_migrate.get_record")
-@patch("fedora_to_cora.output_relations_migrate.update_record")
-def test_migrates_output_related_relation(
-    mock_update_cora_record, mock_get_cora_record, mock_get_cora_id_by_old_id
-):
     output_migration_result = OutputMigrationResult(
         status="SUCCESS",
         pid="diva2:123456",
@@ -101,39 +64,20 @@ def test_migrates_output_related_relation(
         relations=[OutputRelation(type="related", pid="diva2:654321")],
     )
 
-    mock_get_cora_record.side_effect = lambda context, record_type, record_id: (
-        ET.fromstring("""
-            <record>
-                <data>
-                    <output>
-                        <recordInfo>
-                            <id>123</id>
-                        </recordInfo>
-                    </output>
-                </data>
-            </record>
-    """) if record_type == "diva-output" and record_id == "123" else None
-    )
-
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, record_type, context: (
-        "456" if old_id == "diva2:654321" else None
-    )
-
-    mock_update_cora_record.return_value = UpdateRecordResult(success=True)
-
-    result = migrate_output_relations(output_migration_result, MockContext())
+    result = migrate_output_relations(output_migration_result, mock_cora_client)
 
     assert result.status == "UPDATED"
     assert result.pid == "diva2:123456"
     assert result.cora_id == "123"
+    mock_cora_client.get_record.assert_called_once_with(
+        record_type="diva-output", record_id="123"
+    )
+    mock_cora_client.search_records.assert_called_once()
+    mock_cora_client.update_record.assert_called_once()
 
-    assert mock_get_cora_record.call_count == 1
-    assert mock_get_cora_id_by_old_id.call_count == 1
-    assert mock_update_cora_record.call_count == 1
-
-    updated_xml = mock_update_cora_record.call_args[0][0]
+    updated_record = mock_cora_client.update_record.call_args.args[0]
     assert_equal_for_xml_and_xml_string(
-        updated_xml,
+        updated_record.xml,
         """
             <record>
                 <data>
@@ -154,12 +98,76 @@ def test_migrates_output_related_relation(
     )
 
 
-@patch("fedora_to_cora.output_relations_migrate.get_cora_id_by_old_id")
-@patch("fedora_to_cora.output_relations_migrate.get_record")
-@patch("fedora_to_cora.output_relations_migrate.update_record")
-def test_migrates_multiple_relations(
-    mock_update_cora_record, mock_get_cora_record, mock_get_cora_id_by_old_id
-):
+def test_migrates_output_constituent_relation():
+    _cache.clear()
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.return_value = create_output_record()
+    mock_cora_client.search_records.return_value = create_search_response("456")
+
+    output_migration_result = OutputMigrationResult(
+        status="SUCCESS",
+        pid="diva2:123456",
+        cora_id="123",
+        errors=[],
+        relations=[OutputRelation(type="constituent", pid="diva2:654321")],
+    )
+
+    result = migrate_output_relations(output_migration_result, mock_cora_client)
+
+    assert result.status == "UPDATED"
+    assert result.pid == "diva2:123456"
+    assert result.cora_id == "123"
+
+    mock_cora_client.get_record.assert_called_once_with(
+        record_type="diva-output", record_id="123"
+    )
+    mock_cora_client.search_records.assert_called_once()
+    mock_cora_client.update_record.assert_called_once()
+
+    updated_record = mock_cora_client.update_record.call_args.args[0]
+    assert_equal_for_xml_and_xml_string(
+        updated_record.xml,
+        """
+            <record>
+                <data>
+                    <output>
+                        <recordInfo>
+                            <id>123</id>
+                        </recordInfo>
+                        <related type="constituent" repeatId="0">
+                            <output>
+                                <linkedRecordType>diva-output</linkedRecordType>
+                                <linkedRecordId>456</linkedRecordId>
+                            </output>
+                        </related>
+                    </output>
+                </data>
+            </record>
+    """,
+    )
+
+
+def test_migrates_multiple_relations():
+    _cache.clear()
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.return_value = create_output_record()
+
+    relation_ids = {
+        "diva2:222222": "222",
+        "diva2:333333": "333",
+        "diva2:444444": "444",
+        "diva2:555555": "555",
+    }
+
+    def search_relation(*, search_id, search_data):
+        generic_id = search_data.findtext(".//genericIdSearchTerm")
+        old_id = next(
+            old_id for old_id in relation_ids if old_id.replace(":", "?") == generic_id
+        )
+        return create_search_response(relation_ids[old_id])
+
+    mock_cora_client.search_records.side_effect = search_relation
+
     output_migration_result = OutputMigrationResult(
         status="SUCCESS",
         pid="diva2:123456",
@@ -173,49 +181,18 @@ def test_migrates_multiple_relations(
         ],
     )
 
-    mock_get_cora_record.side_effect = lambda context, record_type, record_id: (
-        ET.fromstring("""
-            <record>
-                <data>
-                    <output>
-                        <recordInfo>
-                            <id>123</id>
-                        </recordInfo>
-                    </output>
-                </data>
-            </record>
-    """) if record_type == "diva-output" and record_id == "123" else None
-    )
-
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, record_type, context: (
-        "222"
-        if old_id == "diva2:222222"
-        else (
-            "333"
-            if old_id == "diva2:333333"
-            else (
-                "444"
-                if old_id == "diva2:444444"
-                else "555" if old_id == "diva2:555555" else None
-            )
-        )
-    )
-
-    mock_update_cora_record.return_value = UpdateRecordResult(success=True)
-
-    result = migrate_output_relations(output_migration_result, MockContext())
+    result = migrate_output_relations(output_migration_result, mock_cora_client)
 
     assert result.status == "UPDATED"
     assert result.pid == "diva2:123456"
     assert result.cora_id == "123"
+    mock_cora_client.get_record.assert_called_once()
+    assert mock_cora_client.search_records.call_count == 4
+    mock_cora_client.update_record.assert_called_once()
 
-    assert mock_get_cora_record.call_count == 1
-    assert mock_get_cora_id_by_old_id.call_count == 4
-    assert mock_update_cora_record.call_count == 1
-
-    updated_xml = mock_update_cora_record.call_args[0][0]
+    updated_record = mock_cora_client.update_record.call_args.args[0]
     assert_equal_for_xml_and_xml_string(
-        updated_xml,
+        updated_record.xml,
         """
             <record>
                 <data>
@@ -254,12 +231,12 @@ def test_migrates_multiple_relations(
     )
 
 
-@patch("fedora_to_cora.output_relations_migrate.get_cora_id_by_old_id")
-@patch("fedora_to_cora.output_relations_migrate.get_record")
-@patch("fedora_to_cora.output_relations_migrate.update_record")
-def test_failed_to_get_cora_record(
-    mock_update_cora_record, mock_get_cora_record, mock_get_cora_id_by_old_id
-):
+def test_failed_to_get_cora_record():
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.side_effect = CoraError(
+        "An error occurred while fetching record diva-output with id 123: Failed to get Cora record"
+    )
+
     output_migration_result = OutputMigrationResult(
         status="SUCCESS",
         pid="diva2:123456",
@@ -268,37 +245,28 @@ def test_failed_to_get_cora_record(
         relations=[OutputRelation(type="related", pid="diva2:654321")],
     )
 
-    mock_get_cora_record.side_effect = Exception(
-        "❌ An error occurred while fetching record diva-output with id 123: Failed to get Cora record"
-    )
-
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, record_type, context: (
-        "456" if old_id == "diva2:654321" else None
-    )
-
-    mock_update_cora_record.return_value = UpdateRecordResult(success=True)
-
-    result = migrate_output_relations(output_migration_result, MockContext())
+    result = migrate_output_relations(output_migration_result, mock_cora_client)
 
     assert result.status == "FAILED"
     assert result.pid == "diva2:123456"
     assert result.cora_id == "123"
     assert (
         result.error
-        == "❌ An error occurred while fetching record diva-output with id 123: Failed to get Cora record"
+        == "CoraError: An error occurred while fetching record diva-output with id 123: Failed to get Cora record"
+    )
+    mock_cora_client.get_record.assert_called_once()
+    mock_cora_client.search_records.assert_not_called()
+    mock_cora_client.update_record.assert_not_called()
+
+
+def test_failed_to_get_cora_id_by_old_id():
+    _cache.clear()
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.return_value = create_output_record()
+    mock_cora_client.search_records.side_effect = CoraError(
+        "Failed to get id by old id"
     )
 
-    assert mock_get_cora_record.call_count == 1
-    assert mock_get_cora_id_by_old_id.call_count == 0
-    assert mock_update_cora_record.call_count == 0
-
-
-@patch("fedora_to_cora.output_relations_migrate.get_cora_id_by_old_id")
-@patch("fedora_to_cora.output_relations_migrate.get_record")
-@patch("fedora_to_cora.output_relations_migrate.update_record")
-def test_failed_to_get_cora_id_by_old_id(
-    mock_update_cora_record, mock_get_cora_record, mock_get_cora_id_by_old_id
-):
     output_migration_result = OutputMigrationResult(
         status="SUCCESS",
         pid="diva2:123456",
@@ -307,42 +275,24 @@ def test_failed_to_get_cora_id_by_old_id(
         relations=[OutputRelation(type="related", pid="diva2:654321")],
     )
 
-    mock_get_cora_record.side_effect = lambda context, record_type, record_id: (
-        ET.fromstring("""
-                <record>
-                    <data>
-                        <output>
-                            <recordInfo>
-                                <id>123</id>
-                            </recordInfo>
-                        </output>
-                    </data>
-                </record>
-        """) if record_type == "diva-output" and record_id == "123" else None
-    )
-
-    mock_get_cora_id_by_old_id.side_effect = Exception("Failed to get id by old id")
-
-    mock_update_cora_record.return_value = UpdateRecordResult(success=True)
-
-    result = migrate_output_relations(output_migration_result, MockContext())
+    result = migrate_output_relations(output_migration_result, mock_cora_client)
 
     assert result.status == "FAILED"
     assert result.pid == "diva2:123456"
     assert result.cora_id == "123"
-    assert result.error == "Failed to get id by old id"
+    assert result.error == "CoraError: Failed to get id by old id"
+    mock_cora_client.get_record.assert_called_once()
+    mock_cora_client.search_records.assert_called_once()
+    mock_cora_client.update_record.assert_not_called()
 
-    assert mock_get_cora_record.call_count == 1
-    assert mock_get_cora_id_by_old_id.call_count == 1
-    assert mock_update_cora_record.call_count == 0
 
+def test_failed_to_update_record():
+    _cache.clear()
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.get_record.return_value = create_output_record()
+    mock_cora_client.search_records.return_value = create_search_response("456")
+    mock_cora_client.update_record.side_effect = CoraError("because reasons")
 
-@patch("fedora_to_cora.output_relations_migrate.get_cora_id_by_old_id")
-@patch("fedora_to_cora.output_relations_migrate.get_record")
-@patch("fedora_to_cora.output_relations_migrate.update_record")
-def test_failed_to_update_record(
-    mock_update_cora_record, mock_get_cora_record, mock_get_cora_id_by_old_id
-):
     output_migration_result = OutputMigrationResult(
         status="SUCCESS",
         pid="diva2:123456",
@@ -351,34 +301,12 @@ def test_failed_to_update_record(
         relations=[OutputRelation(type="related", pid="diva2:654321")],
     )
 
-    mock_get_cora_record.side_effect = lambda context, record_type, record_id: (
-        ET.fromstring("""
-                <record>
-                    <data>
-                        <output>
-                            <recordInfo>
-                                <id>123</id>
-                            </recordInfo>
-                        </output>
-                    </data>
-                </record>
-        """) if record_type == "diva-output" and record_id == "123" else None
-    )
-
-    mock_get_cora_id_by_old_id.side_effect = lambda old_id, record_type, context: (
-        "456" if old_id == "diva2:654321" else None
-    )
-    mock_update_cora_record.return_value = UpdateRecordResult(
-        success=False, error="because reasons"
-    )
-
-    result = migrate_output_relations(output_migration_result, MockContext())
+    result = migrate_output_relations(output_migration_result, mock_cora_client)
 
     assert result.status == "FAILED"
     assert result.pid == "diva2:123456"
     assert result.cora_id == "123"
-    assert result.error == "Failed to update record: because reasons"
-
-    assert mock_get_cora_record.call_count == 1
-    assert mock_get_cora_id_by_old_id.call_count == 1
-    assert mock_update_cora_record.call_count == 1
+    assert result.error == "CoraError: because reasons"
+    mock_cora_client.get_record.assert_called_once()
+    mock_cora_client.search_records.assert_called_once()
+    mock_cora_client.update_record.assert_called_once()

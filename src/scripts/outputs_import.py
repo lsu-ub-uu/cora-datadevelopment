@@ -1,9 +1,7 @@
 import os
-import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from xml.etree import ElementTree as ET
 
 from cora_python_client import CoraClient
 from common.arg_parser import (
@@ -13,7 +11,6 @@ from common.arg_parser import (
 )
 from common.logging_config import configure_logging
 from common.environment import load_environment
-from cora.context import CoraContext, resolve_cora_system, resolve_cora_login_id
 from fedora_to_cora.output_migrate import output_migrate
 from fedora_to_cora.output_migration_result import OutputMigrationResult
 from fedora_to_cora.output_relations_migrate import migrate_output_relations
@@ -36,7 +33,7 @@ def main():
     args = _parse_args()
     outputs_import(
         xml_dir=args.xml_dir,
-        login_id=resolve_cora_login_id(args.login_id),
+        login_id=args.login_id,
         app_token=args.app_token,
         processes=args.processes,
         apply=args.apply,
@@ -66,7 +63,6 @@ def outputs_import(
         raise ValueError("--persons requires --apply")
     if (persons or apply) and processes < 1:
         raise ValueError("Processes must be a positive integer")
-    login_id = resolve_cora_login_id(login_id)
     start_time = time.perf_counter()
 
     person_summary = None
@@ -180,7 +176,6 @@ def _migrate_outputs(
 def _migrate_output_relations(
     migration_results: list[OutputMigrationResult],
     processes: int,
-    system: str,
     login_id: str,
     app_token: str | None,
     cora_url: str | None = None,
@@ -194,7 +189,7 @@ def _migrate_output_relations(
         work_items=migration_results,
         worker=_update_relations_for_output,
         processes=processes,
-        initargs=(system, login_id, app_token, cora_url),
+        initargs=(login_id, app_token, cora_url),
         progress_desc="Importing output relations",
         counts=counts,
         status_order=[
@@ -320,9 +315,9 @@ def _migrate_record(source_record_path: str):
 
 
 def _update_relations_for_output(migration_result: OutputMigrationResult):
-    assert context is not None, "Context must be initialized"
+    assert cora_client is not None, "Cora client must be initialized"
 
-    return migrate_output_relations(migration_result, context)
+    return migrate_output_relations(migration_result, cora_client)
 
 
 def _read_source_record_paths(xml_dir: str, limit: int | None = None) -> list[str]:

@@ -76,30 +76,24 @@ def output_migrate(
         )
 
     if apply:
-
-        create_record_result = create_record(
-            cora_output,
-            record_type="diva-output",
-            context=context,
-        )
-
-        if is_success_result(create_record_result):
-            cora_id = create_record_result.record_id
-            relations = create_relations(source_record)
-        else:
+        try:
+            created_record = cora_client.create_record(
+                cora_output, record_type="diva-output"
+            )
+        except Exception as e:
             return OutputMigrationResult(
                 pid,
                 publication_type,
                 status="FAILED",
-                errors=(
-                    [create_record_result.error] if create_record_result.error else []
-                ),
+                errors=([str(e)]),
             )
+        relations = create_relations(source_record)
+
         if with_binaries:
             success, errors = _migrate_attachments_with_rollback(
                 source_record,
-                create_record_result.response_data,
-                context,
+                created_record,
+                cora_client,
                 fedora_url=fedora_url,
             )
             if not success:

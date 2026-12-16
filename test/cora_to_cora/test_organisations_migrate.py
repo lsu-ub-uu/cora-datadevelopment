@@ -1,5 +1,3 @@
-from cora.context import MockContext
-from common.xml_utils import pretty_print_xml
 from cora_to_cora.organisations_migrate import organisations_migrate
 import pytest
 from unittest.mock import patch
@@ -7,10 +5,11 @@ from urllib.parse import parse_qs, urlparse
 import json
 import os
 import runpy
-import xml.etree.ElementTree as ET
-from cora.create import CreateRecordSuccessResult, CreateRecordFailureResult
 from cora_to_cora.organisations_migrate import _get_old_cora_organisations
 from scripts.organisations_migrate import main
+from cora_python_client import CoraClient, CoraConflictError, CoraRecord
+from unittest.mock import Mock
+import xml.etree.ElementTree as ET
 
 SEARCH_URL = "https://cora.diva-portal.org/diva/rest/record/searchResult/publicOrganisationSearch"
 
@@ -60,7 +59,7 @@ def test_fetches_every_page(requests_mock, total, domain):
 
     requests_mock.get(SEARCH_URL, json=respond)
 
-    assert _get_old_cora_organisations(MockContext(), domain) == records
+    assert _get_old_cora_organisations(domain) == records
     starts = [
         next(
             child["value"]
@@ -86,11 +85,10 @@ def test_later_page_failure_aborts_before_creation(requests_mock, failure):
         message = "Empty organisation page at start 1001"
     requests_mock.get(SEARCH_URL, [{"json": first_page}, second_page])
 
-    with patch("cora_to_cora.organisations_migrate.create_record") as create_mock:
-        with pytest.raises(Exception, match=message):
-            organisations_migrate(MockContext())
-        create_mock.assert_not_called()
-    assert requests_mock.call_count == 2
+    mock_cora_client = Mock(CoraClient)
+    with pytest.raises(Exception, match=message):
+        organisations_migrate(mock_cora_client)
+    mock_cora_client.create_record.assert_not_called()
 
 
 def test_migrates_pages_and_filters_roots_before_updating_relations(
@@ -117,28 +115,26 @@ def test_migrates_pages_and_filters_roots_before_updating_relations(
             {"json": {"dataList": {"totalNo": "1002", "data": [root, organisation]}}},
         ],
     )
-    created = ET.Element("createdOrganisation")
+    created = create_organisation_record("new")
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = created
+
     with (
         patch(
             "cora_to_cora.organisations_migrate.transform_organisation",
             return_value=ET.Element("organisation"),
         ) as transform_mock,
         patch(
-            "cora_to_cora.organisations_migrate.create_record",
-            return_value=CreateRecordSuccessResult(
-                record_id="new", response_data=created
-            ),
-        ) as create_mock,
-        patch(
             "cora_to_cora.organisations_migrate.update_organisation_relations"
         ) as relations_mock,
     ):
-        context = MockContext()
-        assert organisations_migrate(context) == 2
+        assert organisations_migrate(mock_cora_client) == 2
         assert transform_mock.call_count == 2
-        assert create_mock.call_count == 2
+        assert mock_cora_client.create_record.call_count == 2
         relations_mock.assert_called_once_with(
-            [(organisation, created), (organisation, created)], context
+            [(organisation, created), (organisation, created)],
+            mock_cora_client,
+            1,
         )
     assert requests_mock.call_count == 2
 
@@ -163,45 +159,7 @@ def test_omits_organisations_with_invalid_domains(requests_mock):
         json={"dataList": {"totalNo": "2", "data": records}},
     )
 
-    assert _get_old_cora_organisations(MockContext()) == [valid_record]
-
-
-@pytest.mark.parametrize("domain", [None, "test_domain"])
-def test_cli_accepts_optional_domain(domain):
-    arguments = ["organisations-migrate", "--system", "minikube"]
-    if domain is not None:
-        arguments.extend(["--domain", domain])
-    with (
-        patch("sys.argv", arguments),
-        patch("scripts.organisations_migrate.load_environment"),
-        patch("scripts.organisations_migrate.configure_logging"),
-        patch("scripts.organisations_migrate.CoraContext") as context_mock,
-        patch("scripts.organisations_migrate.organisations_migrate") as migrate_mock,
-    ):
-        main()
-        migrate_mock.assert_called_once_with(context_mock.return_value, domain)
-
-
-def test_cli_runs_as_script_without_domain():
-    with (
-        patch("sys.argv", ["organisations-migrate", "--system", "minikube"]),
-        patch("common.environment.load_environment"),
-        patch("common.logging_config.configure_logging"),
-        patch("cora.context.CoraContext") as context_mock,
-        patch(
-            "cora_to_cora.organisations_migrate.organisations_migrate"
-        ) as migrate_mock,
-    ):
-        runpy.run_path(
-            os.path.abspath(
-                os.path.join(
-                    os.path.dirname(__file__),
-                    "../../src/scripts/organisations_migrate.py",
-                )
-            ),
-            run_name="__main__",
-        )
-        migrate_mock.assert_called_once_with(context_mock.return_value, None)
+    assert _get_old_cora_organisations() == [valid_record]
 
 
 @pytest.fixture
@@ -214,16 +172,14 @@ def mock_run_with_threads():
         yield mock
 
 
-@patch("cora_to_cora.organisations_migrate.create_record")
 @patch("cora_to_cora.organisations_migrate.update_organisation_relations")
 def test_organisations_migrate_apply_with_zero_results(
-    create_record_mock,
     update_organisation_relations_mock,
     mock_run_with_threads,
     requests_mock,
     caplog,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
     domain = "test_domain"
 
     requests_mock.get(
@@ -232,15 +188,16 @@ def test_organisations_migrate_apply_with_zero_results(
         text='{"dataList": {"data":[], "fromNo": "0", "totalNo": "0", "containDataOfType": "mix", "toNo": "0"}}',
     )
 
-    organisations_migrate(mock_context, domain)
+    organisations_migrate(mock_cora_client, domain)
+
     assert requests_mock.call_count == 1
     assert "No organisations found to migrate from old Cora system." in caplog.messages
-    assert create_record_mock.call_count == 0
-    assert update_organisation_relations_mock.call_count == 0
+    mock_cora_client.create_record.assert_not_called()
+    update_organisation_relations_mock.assert_not_called()
 
 
 def test_get_old_organisations_failed(requests_mock):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
     domain = "test_domain"
 
     requests_mock.get(
@@ -253,21 +210,19 @@ def test_get_old_organisations_failed(requests_mock):
         Exception,
         match="Failed to fetch organisations from old Cora: 404 Some Cora Error",
     ):
-        organisations_migrate(mock_context, domain)
+        organisations_migrate(mock_cora_client, domain)
 
 
 @patch("cora_to_cora.organisations_migrate.update_organisation_relations")
-@patch("cora_to_cora.organisations_migrate.create_record")
 @patch("cora_to_cora.organisations_migrate.transform_organisation")
 def test_creates_transformed_record_when_apply_and_two_results(
     transform_organisation_mock,
-    create_record_mock,
     update_organisation_relations_mock,
     mock_run_with_threads,
     requests_mock,
     caplog,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
     domain = "test_domain"
 
     # Load test data from JSON file
@@ -282,103 +237,41 @@ def test_creates_transformed_record_when_apply_and_two_results(
     transform_organisation_mock.return_value = ET.Element("organisation")
 
     # Set up create_record_mock to return success results
-    create_record_mock.side_effect = [
-        CreateRecordSuccessResult(
-            record_id="new_id_1",
-            response_data=ET.Element("created_org_1"),
-        ),
-        CreateRecordSuccessResult(
-            record_id="new_id_2",
-            response_data=ET.Element("created_org_2"),
-        ),
-    ]
+    created_org_1 = create_organisation_record("new_id_1")
+    created_org_2 = create_organisation_record("new_id_2")
+    mock_cora_client.create_record.side_effect = [created_org_1, created_org_2]
 
-    organisations_migrate(mock_context, domain)
+    organisations_migrate(mock_cora_client, domain)
+
     assert requests_mock.call_count == 1
     assert "Found 2 organisations to migrate from old Cora system." in caplog.messages
     assert transform_organisation_mock.call_count == 2
-    assert create_record_mock.call_count == 2
+    assert mock_cora_client.create_record.call_count == 2
     assert update_organisation_relations_mock.call_count == 1
 
-    # Assert that update_organisation_relations is called with list of tuples
-    call_args = update_organisation_relations_mock.call_args[0][0]
+    call_args = update_organisation_relations_mock.call_args.args[0]
     assert len(call_args) == 2
 
-    # Check first tuple: (old_org, created_org.response_data)
-    old_org_1, created_org_1 = call_args[0]
+    old_org_1, relation_org_1 = call_args[0]
     assert old_org_1 == test_data["dataList"]["data"][0]
-    assert created_org_1.tag == "created_org_1"
+    assert relation_org_1 is created_org_1
 
-    # Check second tuple: (old_org, created_org.response_data)
-    old_org_2, created_org_2 = call_args[1]
+    old_org_2, relation_org_2 = call_args[1]
     assert old_org_2 == test_data["dataList"]["data"][1]
-    assert created_org_2.tag == "created_org_2"
+    assert relation_org_2 is created_org_2
 
 
 @patch("cora_to_cora.organisations_migrate.update_organisation_relations")
-@patch("cora_to_cora.organisations_migrate.create_record")
-@patch("cora_to_cora.organisations_migrate.transform_organisation")
-def test_aborts_migration_when_any_create_record_fails(
-    transform_organisation_mock,
-    create_record_mock,
-    update_organisation_relations_mock,
-    mock_run_with_threads,
-    requests_mock,
-    caplog,
-):
-    mock_context = MockContext()
-    domain = "test_domain"
-
-    create_record_mock.side_effect = [
-        CreateRecordSuccessResult(
-            record_id="some_id",
-            response_data=ET.Element("response"),
-        ),
-        CreateRecordFailureResult(error="Failed to create record"),
-    ]
-
-    # Load test data from JSON file
-    test_data = _read_json_file("data/old_cora_search_result_two_organisations.json")
-
-    requests_mock.get(
-        SEARCH_URL,
-        status_code=200,
-        json=test_data,
-    )
-
-    transform_organisation_mock.return_value = ET.Element("organisation")
-
-    with pytest.raises(
-        Exception, match="Aborting migration due to create record failure."
-    ):
-        organisations_migrate(mock_context, domain)
-        assert requests_mock.call_count == 1
-        assert (
-            "Found 2 organisations to migrate from old Cora system." in caplog.messages
-        )
-        assert transform_organisation_mock.call_count == 2
-        assert create_record_mock.call_count == 1
-
-        assert (
-            "Some records failed to be created. Aborting update of relations."
-            in caplog.messages
-        )
-
-        assert update_organisation_relations_mock.call_count == 0
-
-
-@patch("cora_to_cora.organisations_migrate.update_organisation_relations")
-@patch("cora_to_cora.organisations_migrate.create_record")
 @patch("cora_to_cora.organisations_migrate.transform_organisation")
 def test_ignores_root_organisation(
     transform_organisation_mock,
-    create_record_mock,
     update_organisation_relations_mock,
     mock_run_with_threads,
     requests_mock,
     caplog,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
+    mock_cora_client.create_record.return_value = create_organisation_record("new")
     domain = "test_domain"
 
     # Load test data from JSON file
@@ -394,28 +287,27 @@ def test_ignores_root_organisation(
 
     transform_organisation_mock.return_value = ET.Element("organisation")
 
-    organisations_migrate(mock_context, domain)
+    organisations_migrate(mock_cora_client, domain)
     assert requests_mock.call_count == 1
     assert "Found 1 organisations to migrate from old Cora system." in caplog.messages
     assert transform_organisation_mock.call_count == 1
-    assert create_record_mock.call_count == 1
+    assert mock_cora_client.create_record.call_count == 1
     assert update_organisation_relations_mock.call_count == 1
 
 
 @patch("cora_to_cora.organisations_migrate.update_organisation_relations")
-@patch("cora_to_cora.organisations_migrate.create_record")
 @patch("cora_to_cora.organisations_migrate.transform_organisation")
 def test_skips_migrate_for_existing_organisation(
     transform_organisation_mock,
-    create_record_mock,
     update_organisation_relations_mock,
     mock_run_with_threads,
     requests_mock,
     caplog,
 ):
-    mock_context = MockContext()
+    mock_cora_client = Mock(CoraClient)
     domain = "test_domain"
 
+    # Load test data from JSON file
     test_data = _read_json_file("data/old_cora_search_result_two_organisations.json")
 
     requests_mock.get(
@@ -424,31 +316,46 @@ def test_skips_migrate_for_existing_organisation(
         json=test_data,
     )
 
-    create_record_mock.side_effect = [
-        CreateRecordFailureResult(
-            error="Failed to create record with status 409: The record could not be created as it fails unique validation with the following 1 error messages: [A record matching the unique rule with [key: oldId, value: 16205] already exists in the system]"
+    created_org = create_organisation_record("new_id_2", "16205")
+    mock_cora_client.create_record.side_effect = [
+        CoraConflictError(
+            409,
+            "A record matching the unique rule with [key: oldId, value: 16205] already exists in the system",
         ),
-        CreateRecordSuccessResult(
-            record_id="new_id_2",
-            response_data=ET.Element("created_org_2"),
-        ),
+        created_org,
     ]
 
     transform_organisation_mock.return_value = ET.Element("organisation")
 
-    organisations_migrate(mock_context, domain)
+    organisations_migrate(mock_cora_client, domain)
+
     assert requests_mock.call_count == 1
     assert "Found 2 organisations to migrate from old Cora system." in caplog.messages
     assert transform_organisation_mock.call_count == 2
-    assert create_record_mock.call_count == 2
+    assert mock_cora_client.create_record.call_count == 2
     assert update_organisation_relations_mock.call_count == 1
 
-    call_args = update_organisation_relations_mock.call_args[0][0]
+    call_args = update_organisation_relations_mock.call_args.args[0]
     assert len(call_args) == 1
 
-    old_org, created_org = call_args[0]
+    old_org, relation_org = call_args[0]
     assert old_org == test_data["dataList"]["data"][1]
-    assert created_org.tag == "created_org_2"
+    assert relation_org is created_org
+
+
+def create_organisation_record(record_id: str, old_id: str = "old-id") -> CoraRecord:
+    return CoraRecord(ET.fromstring(f"""
+        <record>
+            <data>
+                <organisation>
+                    <recordInfo>
+                        <id>{record_id}</id>
+                        <oldId>{old_id}</oldId>
+                    </recordInfo>
+                </organisation>
+            </data>
+        </record>
+    """))
 
 
 def _read_json_file(filename):

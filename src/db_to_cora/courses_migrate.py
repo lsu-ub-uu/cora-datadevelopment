@@ -1,12 +1,12 @@
 from classic.get_courses import get_courses
-from cora.context import Context
+from cora_python_client import CoraClient
 from db_to_cora.subject_programme_course_transform import transform_course
 from db_to_cora.records_import import records_import
 from db_to_cora.update_relations import RelationMapping
 
 
 def courses_migrate(
-    context: Context,
+    cora_client: CoraClient,
     db_host: str,
     db_port: int,
     db_name: str,
@@ -15,12 +15,16 @@ def courses_migrate(
     domain: str,
 ) -> int:
     classic_courses = get_courses(
-        db_host=db_host, db_port=db_port, db_name=db_name,
-        db_user=db_user, db_password=db_password, domain=domain,
+        db_host=db_host,
+        db_port=db_port,
+        db_name=db_name,
+        db_user=db_user,
+        db_password=db_password,
+        domain=domain,
     ).findall(".//DATA_RECORD")
 
     records_import(
-        context,
+        cora_client,
         record_type="diva-course",
         source_records=classic_courses,
         transform_function=transform_course,

@@ -3,6 +3,7 @@ from common.environment import load_environment
 from common.logging_config import configure_logging
 from cora.context import CoraContext
 from cora_to_cora.organisations_migrate import organisations_migrate
+from cora_python_client import CoraClient
 
 
 def main():
@@ -22,14 +23,10 @@ def main():
     args = parser.parse_args()
 
     configure_logging()
-    context = CoraContext(
-        system=args.system,
-        login_id=args.login_id,
-        app_token=args.app_token,
-        workers=args.workers,
-        cora_url=args.cora_url,
-    )
-    organisations_migrate(context, args.domain)
+    cora_client = CoraClient(args.cora_url)
+    cora_client.login_with_app_token(login_id=args.login_id, app_token=args.app_token)
+
+    organisations_migrate(cora_client, domain=args.domain, workers=args.workers)
 
 
 if __name__ == "__main__":

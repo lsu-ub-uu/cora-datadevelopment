@@ -9,7 +9,7 @@ from common.common_data import create_location
 from common.common_data import create_note
 from common.common_data import create_genre
 from common.xml_validate import XMLSpec, validate_xml
-from cora.context import Context
+from cora_python_client import CoraClient
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
 
 nameInData = "series"
@@ -39,7 +39,7 @@ allowed_children: XMLSpec = {
 }
 
 
-def transform_series(source_record: ET.Element, context: Context) -> ET.Element:
+def transform_series(source_record: ET.Element, cora_client: CoraClient) -> ET.Element:
     """
     Create a Cora series element from a DB export series.
     """
@@ -61,7 +61,7 @@ def transform_series(source_record: ET.Element, context: Context) -> ET.Element:
             _create_location(source_record),
             _create_note(source_record, note_type="internal"),
             _create_genre(source_record),
-            _create_organisation(source_record, context),
+            _create_organisation(source_record, cora_client),
         ],
     )
     assert series is not None
@@ -134,14 +134,18 @@ def _create_note(source_record: ET.Element, note_type: str) -> ET.Element | None
         return create_note(note.text, note_type)
 
 
-def _create_organisation(source_record: ET.Element, context: Context) -> ET.Element | None:
+def _create_organisation(
+    source_record: ET.Element, cora_client: CoraClient
+) -> ET.Element | None:
     organisation_id = source_record.findtext(f"./organisation_id")
     if organisation_id:
         return create_record_link(
             "organisation",
             "diva-organisation",
             get_cora_id_by_old_id(
-                organisation_id, record_type="diva-organisation", context=context
+                organisation_id,
+                record_type="diva-organisation",
+                cora_client=cora_client,
             ),
         )
 

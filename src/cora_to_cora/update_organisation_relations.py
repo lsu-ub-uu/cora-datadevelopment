@@ -1,3 +1,5 @@
+from cora_python_client import CoraClient, CoraRecord
+
 from common.xml_utils import create_group, append_if_value
 from cora.cora_json_utils import (
     find_child_with_name_in_data,
@@ -8,46 +10,46 @@ from typing import Optional, Tuple, Any
 import xml.etree.ElementTree as ET
 from cora.update import update_record
 from common.common_data import create_record_link
-from cora.context import Context
 from common.threads import run_with_threads
 
 
 def update_organisation_relations(
-    old_and_new_org_pairs: list[Tuple[dict[str, Any], ET.Element]],
-    context: Context,
+    old_and_new_org_pairs: list[Tuple[dict[str, Any], CoraRecord]],
+    cora_client: CoraClient,
+    workers: int = 1,
 ):
     old_id_to_new_id_map = _create_old_id_to_new_id_map(old_and_new_org_pairs)
 
     run_with_threads(
         old_and_new_org_pairs,
         lambda org_pair: _update_organisation_relations_for_single_organisation(
-            org_pair, old_id_to_new_id_map, context
+            org_pair, old_id_to_new_id_map, cora_client
         ),
-        workers=context.get_workers(),
+        workers=workers,  # Replace with desired number of workers
         desc="Updating organisation relations",
     )
 
 
 def _create_old_id_to_new_id_map(
-    old_and_new_org_pairs: list[Tuple[dict[str, Any], ET.Element]],
+    old_and_new_org_pairs: list[Tuple[dict[str, Any], CoraRecord]],
 ) -> dict[str, str]:
     old_id_to_new_id_map: dict[str, str] = {}
     for _, new_org in old_and_new_org_pairs:
-        id = new_org.findtext("./data/organisation/recordInfo/id")
-        old_id = new_org.findtext("./data/organisation/recordInfo/oldId")
+        id = new_org.id
+        old_id = new_org.data_group.findtext("./recordInfo/oldId")
         if id is not None and old_id is not None:
             old_id_to_new_id_map[old_id] = id
     return old_id_to_new_id_map
 
 
 def _update_organisation_relations_for_single_organisation(
-    org_pair: Tuple[dict[str, Any], ET.Element],
+    org_pair: Tuple[dict[str, Any], CoraRecord],
     old_id_to_new_id_map: dict[str, str],
-    context: Context,
+    cora_client: CoraClient,
 ):
     old_org, new_org = org_pair
     old_org_data = old_org["record"]["data"]
-    new_org_data = new_org.find("./data/organisation")
+    new_org_data = new_org.data_group
     assert new_org_data is not None
 
     appended_earlier = _append_earlier_organisation_links(
@@ -59,10 +61,7 @@ def _update_organisation_relations_for_single_organisation(
     )
 
     if appended_earlier or appended_parent:
-        update_record(
-            new_org,
-            context,
-        )
+        cora_client.update_record(new_org)
 
 
 def _append_earlier_organisation_links(

@@ -1,5 +1,7 @@
 import logging
 
+from cora_python_client import CoraClient
+
 from common.arg_parser import (
     create_argument_parser,
     classic_arguments,
@@ -7,12 +9,7 @@ from common.arg_parser import (
 )
 from common.logging_config import configure_logging
 from common.environment import load_environment
-from cora.context import (
-    CoraContext,
-    resolve_cora_system,
-    resolve_cora_login_id,
-    resolve_cora_workers,
-)
+
 from cora_to_cora.organisations_migrate import organisations_migrate
 from db_to_cora.publishers_migrate import publishers_migrate
 from db_to_cora.funders_migrate import funders_migrate
@@ -59,9 +56,6 @@ def main():
         },
     )
     args = argparser.parse_args()
-    args.system = resolve_cora_system(args.system)
-    args.login_id = resolve_cora_login_id(args.login_id)
-    args.workers = resolve_cora_workers(args.workers)
     configure_logging()
 
     # Parse record types
@@ -95,13 +89,8 @@ $$$$$$$/  $$/     $/     $$/   $$/       $$/      $$/ $$/  $$$$$$$ |$$/       $$
                                                            
 """)
 
-    context = CoraContext(
-        args.system,
-        args.login_id,
-        args.app_token,
-        workers=args.workers,
-        cora_url=args.cora_url,
-    )
+    cora_client = CoraClient(args.cora_url)
+    cora_client.login_with_app_token(login_id=args.login_id, app_token=args.app_token)
     logger.info(f"=== Migration started for {args.domain} to {args.system} ===")
 
     # Determine which common types to migrate
@@ -111,11 +100,11 @@ $$$$$$$/  $$/     $/     $$/   $$/       $$/      $$/ $$/  $$$$$$$ |$$/       $$
         print(f"    Record types: {common_types_to_migrate}")
 
         if "publishers" in selected_types:
-            migrate_publishers(args, context)
+            migrate_publishers(args, cora_client)
         if "funders" in selected_types:
-            migrate_funders(args, context)
+            migrate_funders(args, cora_client)
         if "journals" in selected_types:
-            migrate_journals(args, context)
+            migrate_journals(args, cora_client)
         # TODO Persons
         # TODO Projects
 
@@ -132,15 +121,15 @@ $$$$$$$/  $$/     $/     $$/   $$/       $$/      $$/ $$/  $$$$$$$ |$$/       $$
         print(f"    Record types: {domain_types_to_migrate}")
 
         if "organisations" in selected_types:
-            migrate_organisations(args, context)
+            migrate_organisations(args, cora_client)
         if "subjects" in selected_types:
-            migrate_subjects(args, context)
+            migrate_subjects(args, cora_client)
         if "series" in selected_types:
-            migrate_series(args, context)
+            migrate_series(args, cora_client)
         if "programmes" in selected_types:
-            migrate_programmes(args, context)
+            migrate_programmes(args, cora_client)
         if "courses" in selected_types:
-            migrate_courses(args, context)
+            migrate_courses(args, cora_client)
 
         if args.persons:
             if not args.xml_dir:
@@ -149,7 +138,6 @@ $$$$$$$/  $$/     $/     $$/   $$/       $$/      $$/ $$/  $$$$$$$ |$$/       $$
                 )
             migrate_persons(
                 xml_dir=args.xml_dir,
-                system=args.system,
                 login_id=args.login_id,
                 app_token=args.app_token,
                 workers=args.workers,
@@ -177,10 +165,10 @@ $$$$$$$/  $$/     $/     $$/   $$/       $$/      $$/ $$/  $$$$$$$ |$$/       $$
     logger.info(f"=== Migration completed for {args.domain} to {args.system} ===")
 
 
-def migrate_publishers(args, context):
+def migrate_publishers(args, cora_client: CoraClient):
     print("--- Start migrating publishers")
     num_publishers = publishers_migrate(
-        context,
+        cora_client,
         db_host=args.db_host,
         db_port=args.db_port,
         db_name=args.db_name,
@@ -190,10 +178,10 @@ def migrate_publishers(args, context):
     print(f"--- {num_publishers} Publishers imported to Cora ---")
 
 
-def migrate_funders(args, context):
+def migrate_funders(args, cora_client: CoraClient):
     print("--- Start migrating funders")
     num_funders = funders_migrate(
-        context,
+        cora_client,
         db_host=args.db_host,
         db_port=args.db_port,
         db_name=args.db_name,
@@ -203,10 +191,10 @@ def migrate_funders(args, context):
     print(f"--- {num_funders} Funders imported to Cora ---")
 
 
-def migrate_journals(args, context):
+def migrate_journals(args, cora_client: CoraClient):
     print("--- Start migrating journals ")
     num_journals = journals_migrate(
-        context,
+        cora_client,
         db_host=args.db_host,
         db_port=args.db_port,
         db_name=args.db_name,
@@ -216,16 +204,16 @@ def migrate_journals(args, context):
     print(f"--- {num_journals} Journals imported to Cora ---")
 
 
-def migrate_organisations(args, context):
+def migrate_organisations(args, cora_client: CoraClient):
     print(f"--- Start migrating organisations for {args.domain} ---")
-    num_organisations = organisations_migrate(context, args.domain)
+    num_organisations = organisations_migrate(cora_client, args.domain)
     print(f"--- {num_organisations} Organisations migrated ---")
 
 
-def migrate_subjects(args, context):
+def migrate_subjects(args, cora_client: CoraClient):
     print(f"--- Start migrating subjects for {args.domain} ---")
     num_subjects = subjects_migrate(
-        context,
+        cora_client,
         db_host=args.db_host,
         db_port=args.db_port,
         db_name=args.db_name,
@@ -236,10 +224,10 @@ def migrate_subjects(args, context):
     print(f"--- {num_subjects} Subjects imported to Cora ---")
 
 
-def migrate_programmes(args, context):
+def migrate_programmes(args, cora_client: CoraClient):
     print(f"--- Start migrating programmes for {args.domain} ---")
     num_programmes = programmes_migrate(
-        context,
+        cora_client,
         db_host=args.db_host,
         db_port=args.db_port,
         db_name=args.db_name,
@@ -250,10 +238,10 @@ def migrate_programmes(args, context):
     print(f"--- {num_programmes} Programmes imported to Cora ---")
 
 
-def migrate_courses(args, context):
+def migrate_courses(args, cora_client: CoraClient):
     print(f"--- Start migrating courses for {args.domain} ---")
     num_courses = courses_migrate(
-        context,
+        cora_client,
         db_host=args.db_host,
         db_port=args.db_port,
         db_name=args.db_name,
@@ -264,10 +252,10 @@ def migrate_courses(args, context):
     print(f"--- {num_courses} Courses imported to Cora ---")
 
 
-def migrate_series(args, context):
+def migrate_series(args, cora_client: CoraClient):
     print(f"--- Start migrating series for {args.domain} ---")
     num_series = series_migrate(
-        context,
+        cora_client,
         db_host=args.db_host,
         db_port=args.db_port,
         db_name=args.db_name,

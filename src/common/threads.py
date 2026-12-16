@@ -8,7 +8,11 @@ DEFAULT_WORKERS = 16
 
 
 def run_with_threads(
-    iterable, function, workers=DEFAULT_WORKERS, desc="Processing", status_order=None
+    iterable,
+    function,
+    workers: int | None = DEFAULT_WORKERS,
+    desc="Processing",
+    status_order=None,
 ) -> list:
     counts = {status: 0 for status, _ in status_order or []}
     with ThreadPool(workers) as pool:

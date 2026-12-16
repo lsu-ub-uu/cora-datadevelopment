@@ -10,8 +10,8 @@ from fedora_to_cora.output_migrate import output_migrate
 from fedora_to_cora.output_migration_result import OutputMigrationResult
 from common.logging_config import configure_logging
 from common.environment import load_environment
-from cora.context import CoraContext
 from tqdm import tqdm
+from cora_python_client import CoraClient
 
 logger = logging.getLogger(__name__)
 
@@ -21,13 +21,8 @@ def main():
     args = _parse_args()
 
     configure_logging()
-    context = CoraContext(
-        system=args.system,
-        login_id=args.login_id,
-        app_token=args.app_token,
-        workers=args.workers,
-        cora_url=args.cora_url,
-    )
+    cora_client = CoraClient(args.cora_url)
+    cora_client.login_with_app_token(login_id=args.login_id, app_token=args.app_token)
 
     pids = args.pids.split(",")
     results: list[OutputMigrationResult] = []
@@ -36,7 +31,7 @@ def main():
     def on_success(pid: str, record: ET.Element):
         result = output_migrate(
             record,
-            context,
+            cora_client,
             apply=args.apply,
             with_binaries=args.binaries,
             fedora_url=args.fedora_url,
@@ -51,7 +46,7 @@ def main():
 
     get_classic_publications(
         pids,
-        workers=context.get_workers(),
+        workers=args.workers,
         on_success=on_success,
         on_error=on_error,
         fedora_url=args.fedora_url,

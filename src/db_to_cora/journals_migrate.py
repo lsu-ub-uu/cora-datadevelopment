@@ -1,11 +1,11 @@
 from classic.get_journals import get_journals
-from cora.context import Context
+from cora_python_client import CoraClient
 from db_to_cora.journal_transform import transform_journal
 from db_to_cora.records_import import records_import
 
 
 def journals_migrate(
-    context: Context,
+    cora_client: CoraClient,
     db_host: str,
     db_port: int,
     db_name: str,
@@ -13,14 +13,15 @@ def journals_migrate(
     db_password: str,
 ) -> int:
     classic_journals = get_journals(
-        db_host=db_host, db_port=db_port, db_name=db_name,
-        db_user=db_user, db_password=db_password,
-    ).findall(
-        ".//DATA_RECORD"
-    )
+        db_host=db_host,
+        db_port=db_port,
+        db_name=db_name,
+        db_user=db_user,
+        db_password=db_password,
+    ).findall(".//DATA_RECORD")
 
     records_import(
-        context,
+        cora_client,
         record_type="diva-journal",
         source_records=classic_journals,
         transform_function=transform_journal,
