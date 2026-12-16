@@ -1,12 +1,12 @@
 from classic.get_programmes import get_programmes
-from cora.context import Context
+from cora_python_client import CoraClient
 from db_to_cora.subject_programme_course_transform import transform_programme
 from db_to_cora.records_import import records_import
 from db_to_cora.update_relations import RelationMapping
 
 
 def programmes_migrate(
-    context: Context, db_user: str, db_password: str, domain: str
+    cora_client: CoraClient, db_user: str, db_password: str, domain: str
 ) -> int:
     """Migrate programmes from DiVA Classic to DiVA on Cora.
 
@@ -24,7 +24,7 @@ def programmes_migrate(
     ).findall(".//DATA_RECORD")
 
     records_import(
-        context,
+        cora_client,
         record_type="diva-programme",
         source_records=classic_programmes,
         transform_function=transform_programme,

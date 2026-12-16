@@ -11,8 +11,6 @@ from cora_python_client import (
     CoraValidationError,
 )
 from common.threads import run_with_threads
-from cora.validate import validate_record
-from cora.create import create_record, is_success_result
 from db_to_cora.update_relations import RelationMapping, update_relations
 
 logger = logging.getLogger(__name__)

@@ -1,12 +1,12 @@
 from classic.get_subjects import get_subjects
-from cora.context import Context
+from cora_python_client import CoraClient
 from db_to_cora.subject_programme_course_transform import transform_subject
 from db_to_cora.records_import import records_import
 from db_to_cora.update_relations import RelationMapping
 
 
 def subjects_migrate(
-    context: Context, db_user: str, db_password: str, domain: str
+    cora_client: CoraClient, db_user: str, db_password: str, domain: str
 ) -> int:
     """Migrate subjects from DiVA Classic to DiVA on Cora.
 
@@ -24,7 +24,7 @@ def subjects_migrate(
     ).findall(".//DATA_RECORD")
 
     records_import(
-        context,
+        cora_client,
         record_type="diva-subject",
         source_records=classic_subjects,
         transform_function=transform_subject,

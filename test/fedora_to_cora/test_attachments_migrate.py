@@ -5,7 +5,7 @@ from cora_python_client import CoraClient, CoraError, CoraRecord
 import pytest
 
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.upload import UploadError
+from fedora_to_cora.binary_migrate import UploadError
 from fedora_to_cora.attachments_migrate import attachments_migrate
 
 

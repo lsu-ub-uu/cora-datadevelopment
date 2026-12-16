@@ -4,7 +4,6 @@ from classic.get_authority_person import get_authority_person
 from common.xml_utils import pretty_print_xml
 from cora_python_client import CoraClient, CoraError, CoraConflictError
 from fedora_to_cora.transform_person import transform_person
-from cora.create import create_record, is_success_result
 from typing import Literal
 import logging
 

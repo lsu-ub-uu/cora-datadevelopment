@@ -11,14 +11,14 @@ from common import validation_type_utils as common_utils
 
 @pytest.fixture(autouse=True)
 def reset_global_data(ctx, init_utils):
-    script.CTX = None
+    script.CORA_CLIENT = None
     script.TOTAL_ERRORS = []
     script.TOTAL_UPDATES = 0
     script.TOTAL_UPDATES = 0
     script.TOTAL_CREATED = 0
     script.TOTAL_FETCHED = 0
     script.TOTAL_PROCESSED_RECORDS = 0
-    script.CTX = ctx
+    script.CORA_CLIENT = ctx
 
 
 def test_process_queue_and_add_note_to_map(sample_xml, monkeypatch):
@@ -437,11 +437,9 @@ def test_create_new_texts_for_updated_records_no_text_parts(record_node, monkeyp
 
 def test_main(monkeypatch, ctx):
     fake_args = SimpleNamespace(
-        system="testSystem",
         login_id="user",
         app_token="token",
-        cora_url=None,
-        workers=1,
+        cora_url="http://cora.example",
         prefix="__XYZ_",
         recordtype="diva-output",
         datadivider="diva",
@@ -453,8 +451,11 @@ def test_main(monkeypatch, ctx):
         "create_argument_parser",
         lambda **kwargs: SimpleNamespace(parse_args=lambda: fake_args),
     )
-    monkeypatch.setattr(script, "CoraContext", lambda **kwargs: ctx)
+    monkeypatch.setattr(script, "CoraClient", lambda cora_url: ctx)
 
     script.main()
 
-    assert script.CTX is ctx
+    assert script.CORA_CLIENT is ctx
+    ctx.login_with_app_token.assert_called_once_with(
+        login_id="user", app_token="token"
+    )

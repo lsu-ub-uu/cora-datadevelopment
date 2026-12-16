@@ -8,19 +8,21 @@ from xml.etree.ElementTree import Element
 import requests
 
 from common.arg_parser import ArgumentConfig, common_arguments
-from cora.context import CoraContext
+from cora_python_client import CoraClient
 
 logger = logging.getLogger(__name__)
 
-_ctx: CoraContext
+_cora_client: CoraClient
 _type_prefix: str
 _record_type: str
 _black_list: list
 
 
-def init(ctx: CoraContext, type_prefix: str, record_type: str, black_list: list):
-    global _ctx, _type_prefix, _record_type, _black_list
-    _ctx = ctx
+def init(
+    cora_client: CoraClient, type_prefix: str, record_type: str, black_list: list
+):
+    global _cora_client, _type_prefix, _record_type, _black_list
+    _cora_client = cora_client
     _type_prefix = type_prefix
     _record_type = record_type
     _black_list = black_list
@@ -72,7 +74,8 @@ class RecordNode:
 
 def get_root_urls_for_validation_types(validation_types: list[str]) -> list[str]:
     return [
-        _ctx.get_base_url() + "validationType/" + string for string in validation_types
+        f"{_get_record_base_url()}validationType/{string}"
+        for string in validation_types
     ]
 
 
@@ -285,7 +288,7 @@ def parse_record_from_xml(xml_text, url):
 
 def fetch_record_as_xml(url: str):
     headers = {
-        "Authtoken": _ctx.get_auth_token(),
+        "Authtoken": _get_auth_token(),
         "Accept": "application/vnd.cora.record+xml",
     }
     response = requests.get(url, headers=headers)
@@ -503,9 +506,9 @@ def log_creation_summary(
 
 
 def get_validation_types_using_search_data(record_type: str, search_data: bytes):
-    search_url = _ctx.get_base_url() + f"searchResult/{record_type}Search"
+    search_url = f"{_get_record_base_url()}searchResult/{record_type}Search"
     headers = {
-        "Authtoken": _ctx.get_auth_token(),
+        "Authtoken": _get_auth_token(),
         "Accept": "application/vnd.cora.recordList+xml",
         "Content-Type": "application/vnd.cora.recordList+xml",
     }
@@ -521,20 +524,24 @@ def get_validation_types_using_search_data(record_type: str, search_data: bytes)
 
 def try_to_create_record(node, content_root, errors: list) -> bool:
     xml_bytes = to_xml_bytes(content_root)
-    create_url = f"{_ctx.get_base_url()}{node.record_type}"
+    create_url = f"{_get_record_base_url()}{node.record_type}"
 
     return try_to_post_record(node, xml_bytes, create_url, errors)
 
 
 def try_to_update_record(node, errors: list) -> bool:
     xml_bytes = to_xml_bytes(node.xml_content.find("data")[0])
-    update_url = f"{_ctx.get_base_url()}{node.record_type}/{node.record_id}"
+    update_url = (
+        f"{_get_record_base_url()}{node.record_type}/{node.record_id}"
+    )
 
     return try_to_post_record(node, xml_bytes, update_url, errors)
 
 
 def prepare_and_delete_record(node: RecordNode, errors: list):
-    delete_url = f"{_ctx.get_base_url()}{node.record_type}/{node.record_id}"
+    delete_url = (
+        f"{_get_record_base_url()}{node.record_type}/{node.record_id}"
+    )
     return try_to_delete_record(delete_url, errors)
 
 
@@ -543,7 +550,7 @@ def try_to_post_record(
 ) -> bool:
     log_creation_summary(node, url, xml_bytes)
     headers = {
-        "Authtoken": _ctx.get_auth_token(),
+        "Authtoken": _get_auth_token(),
         "Content-Type": "application/vnd.cora.recordgroup+xml",
         "Accept": "application/vnd.cora.record+xml",
     }
@@ -568,7 +575,7 @@ def try_to_delete_record(record_type_url: str, errors: list) -> bool:
     logger.info(f"DELETE: {record_type_url}")
     try:
         headers = {
-            "Authtoken": _ctx.get_auth_token(),
+            "Authtoken": _get_auth_token(),
             "Accept": "*/*",
         }
 
@@ -587,3 +594,14 @@ def try_to_delete_record(record_type_url: str, errors: list) -> bool:
     except requests.RequestException as e:
         errors.append(f"Error saving {record_type_url}: {e}")
         return False
+
+
+def _get_record_base_url() -> str:
+    return f"{_cora_client.rest_url.rstrip('/')}/record/"
+
+
+def _get_auth_token() -> str:
+    auth_token = _cora_client.auth_token
+    if auth_token is None:
+        raise RuntimeError("CoraClient is not authenticated")
+    return auth_token

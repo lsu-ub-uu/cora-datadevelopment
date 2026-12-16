@@ -4,7 +4,6 @@ import xml.etree.ElementTree as ET
 import logging
 from cora_python_client import CoraClient
 from requests_toolbelt.multipart.encoder import MultipartEncoder
-from cora.context import Context
 import time
 
 logger = logging.getLogger(__name__)

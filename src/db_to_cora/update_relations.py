@@ -1,11 +1,8 @@
-from hashlib import new
 import xml.etree.ElementTree as ET
 import logging
 
 from cora_python_client import CoraClient, CoraError, CoraRecord
 from common.threads import run_with_threads
-from cora.context import Context
-from cora.update import update_record
 from common.common_data import create_record_link
 from common.xml_utils import create_group
 

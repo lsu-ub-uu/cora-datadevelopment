@@ -10,11 +10,11 @@ from common.arg_parser import create_argument_parser
 from common.environment import load_environment
 from common.logging_config import configure_logging
 from common.validation_type_utils import RecordNode
-from cora.context import CoraContext, Context
+from cora_python_client import CoraClient
 
 logger = logging.getLogger(__name__)
 
-CTX: Context
+CORA_CLIENT: CoraClient
 LOG_FILE = ""
 
 # The recordType to process
@@ -54,7 +54,7 @@ TOTAL_FETCHED = 0
 
 def main():
     load_environment()
-    global CTX, DRY_RUN, TYPE_PREFIX, RECORD_TYPE, DATA_DIVIDER, LOG_FILE
+    global CORA_CLIENT, DRY_RUN, TYPE_PREFIX, RECORD_TYPE, DATA_DIVIDER, LOG_FILE
 
     LOG_FILE = configure_logging()
 
@@ -70,17 +70,14 @@ def main():
     RECORD_TYPE = args.recordtype
     DATA_DIVIDER = args.datadivider
 
-    CTX = CoraContext(
-        system=args.system,
-        login_id=args.login_id,
-        app_token=args.app_token,
-        workers=args.workers,
-        cora_url=args.cora_url,
+    CORA_CLIENT = CoraClient(args.cora_url)
+    CORA_CLIENT.login_with_app_token(
+        login_id=args.login_id, app_token=args.app_token
     )
 
-    common_utils.init(CTX, TYPE_PREFIX, RECORD_TYPE, BLACKLIST_TYPES)
+    common_utils.init(CORA_CLIENT, TYPE_PREFIX, RECORD_TYPE, BLACKLIST_TYPES)
 
-    common_utils.log(start_create_script_printout(CTX.get_system()))
+    common_utils.log(start_create_script_printout())
 
     if DRY_RUN:
         common_utils.log(
@@ -90,11 +87,10 @@ def main():
     create_new_validation_types_for_record_type()
 
 
-def start_create_script_printout(system: str):
+def start_create_script_printout():
     return f"""=== Creating new validation types ===
-    
- • System: {system}
- • System base url: {CTX.get_base_url()}
+
+ • Cora base url: {CORA_CLIENT.base_url}
  • Prefix: {TYPE_PREFIX}
  • Record type: {RECORD_TYPE}"""
 
@@ -413,7 +409,7 @@ def try_to_update_def_text(xml_content: Element):
 
 
 def get_text_node(original_text_id: str) -> RecordNode:
-    text_url = CTX.get_base_url() + "text/" + original_text_id
+    text_url = f"{CORA_CLIENT.rest_url.rstrip('/')}/record/text/{original_text_id}"
     text_as_xml = common_utils.fetch_record_as_xml(text_url)
     return common_utils.parse_record_from_xml(text_as_xml, text_url)
 

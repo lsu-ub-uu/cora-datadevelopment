@@ -4,7 +4,6 @@ import sys
 from common.arg_parser import common_arguments, create_argument_parser
 from common.environment import load_environment
 from common.logging_config import configure_logging
-from cora.context import resolve_cora_workers
 from fedora_to_cora.persons_migrate import migrate_persons
 
 
@@ -22,7 +21,6 @@ def main() -> None:
                 name: common_arguments[name]
                 for name in (
                     "--workers",
-                    "--system",
                     "--login-id",
                     "--app-token",
                     "--cora-url",
@@ -34,7 +32,7 @@ def main() -> None:
     if not args.xml_dir.is_dir():
         parser.error(f"Not a directory: {args.xml_dir}")
     try:
-        workers = resolve_cora_workers(args.workers)
+        workers = args.workers or 16
     except ValueError:
         parser.error("Workers must be a positive integer")
     if workers < 1:
@@ -43,7 +41,6 @@ def main() -> None:
     configure_logging()
     summary = migrate_persons(
         args.xml_dir,
-        system=args.system,
         login_id=args.login_id,
         app_token=args.app_token,
         workers=workers,

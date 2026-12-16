@@ -18,7 +18,7 @@ def reset_global_data(ctx, init_utils):
     script.TOTAL_PRESENTATION_DELETIONS = 0
     script.TOTAL_ERRORS.clear()
     script.BLACKLIST_TYPES = ["diva-output", "tempContainerOutput"]
-    script.CTX = ctx
+    script.CORA_CLIENT = ctx
 
 
 def test_delete_records_with_prefix(monkeypatch, record_node):
@@ -146,7 +146,7 @@ def test_delete_presentations_no_presentations_failed_delete(monkeypatch, ctx, c
     assert len(caplog.messages) == 5
 
     assert (
-        "Failed to delete http://baseUrl/presentation/__test_prefix_presentation1 after 5 retries!"
+        "Failed to delete http://baseUrl/record/presentation/__test_prefix_presentation1 after 5 retries!"
         in script.TOTAL_ERRORS
     )
 

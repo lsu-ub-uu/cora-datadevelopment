@@ -5,14 +5,15 @@ import pytest
 import requests
 
 from common import validation_type_utils as common_utils
-from cora.context import CoraContext
+from cora_python_client import CoraClient
 
 
 @pytest.fixture
 def ctx():
-    ctx: CoraContext = MagicMock()
-    ctx.get_base_url.return_value = "http://baseUrl/"
-    ctx.get_auth_token.return_value = "authToken"
+    ctx = MagicMock(CoraClient)
+    ctx.rest_url = "http://baseUrl"
+    ctx.base_url = "http://baseUrl"
+    ctx.auth_token = "authToken"
     return ctx
 
 
@@ -24,7 +25,7 @@ def init_utils(ctx):
 
 @pytest.fixture(autouse=True)
 def reset_global_data():
-    common_utils._client = None
+    common_utils._cora_client = None
     common_utils._type_prefix = "__test_prefix_"
     common_utils._record_type = ""
     common_utils._black_list = []

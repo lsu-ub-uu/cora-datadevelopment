@@ -7,11 +7,11 @@ from common import validation_type_utils as utils
 from common.arg_parser import create_argument_parser
 from common.environment import load_environment
 from common.logging_config import configure_logging
-from cora.context import CoraContext, Context
+from cora_python_client import CoraClient
 
 logger = logging.getLogger(__name__)
 
-CTX: Context
+CORA_CLIENT: CoraClient
 LOG_FILE = ""
 
 # Prefix for new validationTypes
@@ -37,7 +37,7 @@ TOTAL_ERRORS = []
 
 def main():  # pragma: no cover
     load_environment()
-    global CTX, DRY_RUN, TYPE_PREFIX, LOG_FILE
+    global CORA_CLIENT, DRY_RUN, TYPE_PREFIX, LOG_FILE
 
     LOG_FILE = configure_logging()
 
@@ -51,17 +51,14 @@ def main():  # pragma: no cover
     DRY_RUN = not args.apply
     TYPE_PREFIX = args.prefix
 
-    CTX = CoraContext(
-        system=args.system,
-        login_id=args.login_id,
-        app_token=args.app_token,
-        workers=args.workers,
-        cora_url=args.cora_url,
+    CORA_CLIENT = CoraClient(args.cora_url)
+    CORA_CLIENT.login_with_app_token(
+        login_id=args.login_id, app_token=args.app_token
     )
 
-    utils.init(CTX, TYPE_PREFIX, "diva-output", BLACKLIST_TYPES)
+    utils.init(CORA_CLIENT, TYPE_PREFIX, "diva-output", BLACKLIST_TYPES)
 
-    utils.log(start_delete_script_printout(CTX.get_system()))
+    utils.log(start_delete_script_printout())
 
     if DRY_RUN:
         utils.log(
@@ -71,10 +68,9 @@ def main():  # pragma: no cover
     delete_records_with_prefix()
 
 
-def start_delete_script_printout(system: str):  # pragma: no cover
+def start_delete_script_printout():  # pragma: no cover
     return f"""=== Deleting new validation types ===
- • System: {system}
- • System base url: {CTX.get_base_url()}
+ • Cora base url: {CORA_CLIENT.base_url}
  • Prefix: {TYPE_PREFIX}"""
 
 
@@ -138,7 +134,9 @@ def construct_delete_urls_from_ids(ids: list, type: str) -> set[str]:
         if record_id in VALIDATION_TYPE_TEXTS:
             continue
         if TYPE_PREFIX in record_id:
-            delete_urls.add(CTX.get_base_url() + type + "/" + record_id)
+            delete_urls.add(
+                f"{CORA_CLIENT.rest_url.rstrip('/')}/record/{type}/{record_id}"
+            )
     return delete_urls
 
 

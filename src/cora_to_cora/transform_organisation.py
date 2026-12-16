@@ -1,4 +1,3 @@
-from cora.context import Context
 from xml.etree import ElementTree as ET
 from common.common_data import create_record_link
 from common.xml_utils import append_if_value, create_group, create_text

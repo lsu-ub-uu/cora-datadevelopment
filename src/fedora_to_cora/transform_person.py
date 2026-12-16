@@ -7,7 +7,6 @@ from common.common_data import create_record_link
 from common.xml_utils import create_group, create_text
 from cora.get_cora_id_by_old_id import get_cora_id_by_old_id
 from fedora_to_cora.clean_rich_text import clean_rich_text
-from cora.get_record import get_record
 
 logger = logging.getLogger(__name__)
 

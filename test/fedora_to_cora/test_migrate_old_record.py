@@ -7,7 +7,6 @@ from cora_python_client import (
     CoraUploadError,
 )
 from common.test_helper import assert_equal_for_xml_and_xml_string
-from cora.context import MockContext
 import xml.etree.ElementTree as ET
 from fedora_to_cora.migrate_old_record import old_record_migrate
 
@@ -148,8 +147,6 @@ def test_returns_skipped_when_old_record_already_exists():
         "A record matching the unique rule with [key: oldId, value: somePid] already exists in the system",
     )
     source_record = ET.fromstring("<publication><pid>somePid</pid></publication>")
-    context = MockContext()
-
     result = old_record_migrate(source_record, mock_cora_client)
 
     assert result.status == "SKIPPED"

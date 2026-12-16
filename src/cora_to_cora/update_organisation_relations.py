@@ -8,7 +8,6 @@ from cora.cora_json_utils import (
 )
 from typing import Optional, Tuple, Any
 import xml.etree.ElementTree as ET
-from cora.update import update_record
 from common.common_data import create_record_link
 from common.threads import run_with_threads
 

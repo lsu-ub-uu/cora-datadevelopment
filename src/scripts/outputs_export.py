@@ -5,7 +5,6 @@ from common.arg_parser import (
 )
 from common.environment import load_environment
 from common.logging_config import configure_logging
-from cora.context import resolve_cora_workers
 from fedora_to_cora.export_publications_from_fedora import (
     export_publications_from_fedora,
 )
@@ -31,7 +30,7 @@ def main():
 
     export_publications_from_fedora(
         args.domain,
-        workers=resolve_cora_workers(args.workers),
+        workers=args.workers or 16,
         solr_url=args.solr_url,
         fedora_url=args.fedora_url,
     )

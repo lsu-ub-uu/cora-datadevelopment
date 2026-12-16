@@ -12,7 +12,7 @@ def init_stuff(init_utils):
 
 def test_get_root_urls_for_validation_types(init_utils):
     root_urls = common_utils.get_root_urls_for_validation_types(["someType"])
-    assert "http://baseUrl/validationType/someType" in root_urls
+    assert "http://baseUrl/record/validationType/someType" in root_urls
 
 
 def test_build_node_map_from_child_references_new_url_added(record_node, monkeypatch):
@@ -532,18 +532,18 @@ def test_prepare_and_delete_record_not_200(record_node):
     errors = []
     record_node.record_id = f"{common_utils._type_prefix}_not200"
     assert not common_utils.prepare_and_delete_record(record_node, errors)
-    assert "Failed to delete record: http://baseUrl/validationType/__test_prefix__not200" in errors
+    assert "Failed to delete record: http://baseUrl/record/validationType/__test_prefix__not200" in errors
 
 
 def test_prepare_and_delete_record_not_matching_prefix(record_node):
     errors = []
     assert not common_utils.prepare_and_delete_record(record_node, errors)
     assert ("Tried to delete a record that probably wasn't supposed to be deleted... "
-            "http://baseUrl/validationType/divaTextNewGroup") in errors
+            "http://baseUrl/record/validationType/divaTextNewGroup") in errors
 
 
 def test_prepare_and_delete_record_throws_exception(record_node):
     errors = []
     record_node.record_id = f"{common_utils._type_prefix}_throw_exception"
     assert not common_utils.prepare_and_delete_record(record_node, errors)
-    assert "Error saving http://baseUrl/validationType/__test_prefix__throw_exception: some exception" in errors
+    assert "Error saving http://baseUrl/record/validationType/__test_prefix__throw_exception: some exception" in errors
