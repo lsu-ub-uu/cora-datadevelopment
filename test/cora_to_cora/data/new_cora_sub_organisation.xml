@@ -2,7 +2,7 @@
     <recordInfo>
         <validationType>
             <linkedRecordType>validationType</linkedRecordType>
-            <linkedRecordId>diva-partOfOrganisation</linkedRecordId>
+            <linkedRecordId>diva-organisation</linkedRecordId>
         </validationType>
         <dataDivider>
             <linkedRecordType>system</linkedRecordType>
@@ -14,7 +14,7 @@
         </permissionUnit>
         <oldId>16501</oldId>
     </recordInfo>
-    <genre type="organisationType">partOfOrganisation</genre>
+    <genre type="organisationType">organisation</genre>
     <authority lang="swe" repeatId="swe">
         <name type="corporate">
             <namePart>Något namn</namePart>

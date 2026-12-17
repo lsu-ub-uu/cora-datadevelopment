@@ -53,6 +53,10 @@ def main():
                 "help": "Include persons in the migration",
                 "action": "store_true",
             },
+            "--xml-dir": {
+                "help": "Directory containing XML files for the migration",
+                "type": str,
+            },
         },
     )
     args = argparser.parse_args()

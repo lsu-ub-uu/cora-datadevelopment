@@ -42,7 +42,7 @@ def test_one_child_with_a_parent(mock_run_with_threads):
                         <id>new-sub-id</id>
                         <oldId>old-sub-id</oldId>
                     </recordInfo>
-                    <related type="parent">
+                    <related type="parentOrg">
                         <organisation>
                             <linkedRecordType>diva-organisation</linkedRecordType>
                             <linkedRecordId>new-top-id</linkedRecordId>
@@ -152,7 +152,7 @@ def test_one_child_with_a_parent_and_earlier(mock_run_with_threads):
                             <linkedRecordId>other-earlier-new-top-id</linkedRecordId>
                         </organisation>
                     </related>
-                    <related type="parent">
+                    <related type="parentOrg">
                         <organisation>
                             <linkedRecordType>diva-organisation</linkedRecordType>
                             <linkedRecordId>new-parent-top-id</linkedRecordId>
@@ -208,7 +208,7 @@ def test_child_and_earlier_with_same_parent(mock_run_with_threads):
                             <linkedRecordId>earlier-new</linkedRecordId>
                         </organisation>
                     </related>
-                    <related type="parent">
+                    <related type="parentOrg">
                         <organisation>
                             <linkedRecordType>diva-organisation</linkedRecordType>
                             <linkedRecordId>parent-new</linkedRecordId>
@@ -230,7 +230,7 @@ def test_child_and_earlier_with_same_parent(mock_run_with_threads):
                         <id>earlier-new</id>
                         <oldId>earlier-old</oldId>
                     </recordInfo>
-                    <related type="parent">
+                    <related type="parentOrg">
                         <organisation>
                             <linkedRecordType>diva-organisation</linkedRecordType>
                             <linkedRecordId>parent-new</linkedRecordId>
@@ -400,9 +400,7 @@ def _create_mock_org(
         }
     }
 
-    new_org = CoraRecord(
-        ET.fromstring(
-            f"""
+    new_org = CoraRecord(ET.fromstring(f"""
         <record>
             <data>
                 <organisation>
@@ -413,8 +411,6 @@ def _create_mock_org(
                 </organisation>
             </data>
         </record>
-    """
-        )
-    )
+    """))
 
     return old_org, new_org

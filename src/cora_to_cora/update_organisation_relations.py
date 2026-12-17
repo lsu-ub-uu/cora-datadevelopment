@@ -102,7 +102,7 @@ def _append_parent_organisation_link(
         append_if_value(
             new_org_data,
             _create_organisation_link(
-                old_org_parent_organisations[0], old_id_to_new_id_map, "parent"
+                old_org_parent_organisations[0], old_id_to_new_id_map, "parentOrg"
             ),
         )
         return True
