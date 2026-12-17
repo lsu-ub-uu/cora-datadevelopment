@@ -1,7 +1,7 @@
 from typing import Tuple
 import json
 import logging
-from cora_python_client import CoraClient, CoraConflictError, CoraRecord
+from cora_python_client import CoraClient, CoraConflictError, CoraRecord, CoraError
 import requests
 from common.threads import run_with_threads
 from cora_to_cora.transform_organisation import transform_organisation
@@ -97,6 +97,11 @@ def organisations_migrate(
         except CoraConflictError:
             logger.info(
                 f"Skipping organisation with old ID {new_org.findtext('./recordInfo/oldId')}: already exists in the system."
+            )
+            return
+        except CoraError as e:
+            logger.error(
+                f"Failed to create organisation with old ID {new_org.findtext('./recordInfo/oldId')}: {e}. Organisation data: prett"
             )
             return
 
